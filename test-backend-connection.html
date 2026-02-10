@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Backend Connection Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+        }
+        .test-box {
+            border: 2px solid #ddd;
+            padding: 20px;
+            margin: 10px 0;
+            border-radius: 8px;
+        }
+        .success { border-color: #4CAF50; background: #f1f8f4; }
+        .error { border-color: #f44336; background: #fef1f0; }
+        .pending { border-color: #ff9800; background: #fff8f0; }
+        button {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button:hover { background: #45a049; }
+        pre {
+            background: #f5f5f5;
+            padding: 10px;
+            border-radius: 4px;
+            overflow-x: auto;
+        }
+    </style>
+</head>
+<body>
+    <h1>🔍 Backend Connection Test</h1>
+    
+    <div class="test-box pending" id="test1">
+        <h3>Test 1: Check if backend is running</h3>
+        <p>Testing: <code>http://localhost:8000/api/users</code></p>
+        <button onclick="test1()">Run Test 1</button>
+        <div id="result1"></div>
+    </div>
+
+    <div class="test-box pending" id="test2">
+        <h3>Test 2: Test Registration Endpoint</h3>
+        <p>Testing: <code>http://localhost:8000/api/register</code></p>
+        <button onclick="test2()">Run Test 2</button>
+        <div id="result2"></div>
+    </div>
+
+    <div class="test-box pending" id="test3">
+        <h3>Test 3: Check Database Connection</h3>
+        <p>Testing: <code>http://localhost:8000/api/check-student</code></p>
+        <button onclick="test3()">Run Test 3</button>
+        <div id="result3"></div>
+    </div>
+
+    <script>
+        async function test1() {
+            const box = document.getElementById('test1');
+            const result = document.getElementById('result1');
+            result.innerHTML = '<p>⏳ Testing...</p>';
+            
+            try {
+                const response = await fetch('http://localhost:8000/api/users', {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json',
+                    }
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    box.className = 'test-box success';
+                    result.innerHTML = `
+                        <p>✅ <strong>SUCCESS!</strong> Backend is running!</p>
+                        <p>Status: ${response.status}</p>
+                        <pre>${JSON.stringify(data, null, 2)}</pre>
+                    `;
+                } else {
+                    box.className = 'test-box error';
+                    result.innerHTML = `
+                        <p>❌ <strong>ERROR!</strong> Backend responded with error</p>
+                        <p>Status: ${response.status}</p>
+                        <p>Message: ${await response.text()}</p>
+                    `;
+                }
+            } catch (error) {
+                box.className = 'test-box error';
+                result.innerHTML = `
+                    <p>❌ <strong>FAILED!</strong> Cannot connect to backend</p>
+                    <p>Error: ${error.message}</p>
+                    <p><strong>Solution:</strong> Make sure backend server is running with: <code>php artisan serve</code></p>
+                `;
+            }
+        }
+
+        async function test2() {
+            const box = document.getElementById('test2');
+            const result = document.getElementById('result2');
+            result.innerHTML = '<p>⏳ Testing...</p>';
+            
+            const testData = {
+                student_id: 'TEST001',
+                name: 'Test User',
+                email: 'test' + Date.now() + '@test.com',
+                password: 'password123',
+                password_confirmation: 'password123',
+                role: 'student',
+                date_of_birth: '2000-01-01',
+                intake: '2024 Intake',
+                department: 'Test Department'
+            };
+            
+            try {
+                const response = await fetch('http://localhost:8000/api/register', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                    },
+                    body: JSON.stringify(testData)
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    box.className = 'test-box success';
+                    result.innerHTML = `
+                        <p>✅ <strong>SUCCESS!</strong> Registration endpoint works!</p>
+                        <p>Status: ${response.status}</p>
+                        <pre>${JSON.stringify(data, null, 2)}</pre>
+                    `;
+                } else {
+                    box.className = 'test-box error';
+                    result.innerHTML = `
+                        <p>⚠️ <strong>ERROR!</strong> Registration failed</p>
+                        <p>Status: ${response.status}</p>
+                        <pre>${JSON.stringify(data, null, 2)}</pre>
+                    `;
+                }
+            } catch (error) {
+                box.className = 'test-box error';
+                result.innerHTML = `
+                    <p>❌ <strong>FAILED!</strong> Cannot connect to registration endpoint</p>
+                    <p>Error: ${error.message}</p>
+                `;
+            }
+        }
+
+        async function test3() {
+            const box = document.getElementById('test3');
+            const result = document.getElementById('result3');
+            result.innerHTML = '<p>⏳ Testing...</p>';
+            
+            try {
+                const response = await fetch('http://localhost:8000/api/check-student', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                    },
+                    body: JSON.stringify({ student_id: 'STU001' })
+                });
+                
+                const data = await response.json();
+                
+                if (response.status === 404 || response.ok) {
+                    box.className = 'test-box success';
+                    result.innerHTML = `
+                        <p>✅ <strong>SUCCESS!</strong> Database connection works!</p>
+                        <p>Status: ${response.status}</p>
+                        <pre>${JSON.stringify(data, null, 2)}</pre>
+                    `;
+                } else {
+                    box.className = 'test-box error';
+                    result.innerHTML = `
+                        <p>⚠️ <strong>ERROR!</strong> Database issue</p>
+                        <p>Status: ${response.status}</p>
+                        <pre>${JSON.stringify(data, null, 2)}</pre>
+                    `;
+                }
+            } catch (error) {
+                box.className = 'test-box error';
+                result.innerHTML = `
+                    <p>❌ <strong>FAILED!</strong> Cannot test database</p>
+                    <p>Error: ${error.message}</p>
+                `;
+            }
+        }
+    </script>
+</body>
+</html>
