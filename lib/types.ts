@@ -1,5 +1,6 @@
 export type UserRole = "hod" | "lecturer" | "student" | "librarian"
 
+// User interface with all properties
 export interface User {
   id: string
   studentId?: string // For students only
@@ -7,6 +8,7 @@ export interface User {
   name: string
   email: string
   role: UserRole
+  faculty?: string // For lecturers and HODs
   department?: string
   avatar?: string
 }

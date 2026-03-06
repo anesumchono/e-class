@@ -8,8 +8,8 @@ import './globals.css'
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' })
 
 export const metadata: Metadata = {
-  title: 'EduPortal - College E-Classroom',
-  description: 'Online classroom platform for lecturers and students',
+  title: 'Masvingo Teachers College - E-Classroom',
+  description: 'Online classroom platform for Masvingo Teachers College',
   generator: 'v0.app',
 }
 

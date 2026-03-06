@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Debug Lecturers</title>
+    <style>
+        body { font-family: Arial; padding: 20px; }
+        .section { margin: 20px 0; padding: 15px; border: 1px solid #ccc; }
+        pre { background: #f5f5f5; padding: 10px; overflow: auto; }
+    </style>
+</head>
+<body>
+    <h1>Lecturers Debug Page</h1>
+    
+    <div class="section">
+        <h2>Current User (from localStorage)</h2>
+        <pre id="currentUser"></pre>
+    </div>
+    
+    <div class="section">
+        <h2>All Users from API</h2>
+        <pre id="allUsers"></pre>
+    </div>
+    
+    <div class="section">
+        <h2>Filtered Lecturers (same faculty as HOD)</h2>
+        <pre id="filteredLecturers"></pre>
+    </div>
+
+    <script>
+        // Get current user from localStorage
+        const userStr = localStorage.getItem('user');
+        const currentUser = userStr ? JSON.parse(userStr) : null;
+        document.getElementById('currentUser').textContent = JSON.stringify(currentUser, null, 2);
+
+        // Fetch all users
+        fetch('http://localhost/e-classroom/api/index.php?action=users')
+            .then(res => res.json())
+            .then(data => {
+                document.getElementById('allUsers').textContent = JSON.stringify(data.data, null, 2);
+                
+                // Filter lecturers
+                const allLecturers = data.data.filter(u => u.role === 'lecturer');
+                
+                let filteredLecturers = allLecturers;
+                if (currentUser && currentUser.faculty) {
+                    filteredLecturers = allLecturers.filter(l => {
+                        const match = l.faculty?.toLowerCase().trim() === currentUser.faculty?.toLowerCase().trim();
+                        console.log(`Lecturer: ${l.name}, Faculty: "${l.faculty}" vs HOD Faculty: "${currentUser.faculty}" = ${match}`);
+                        return match;
+                    });
+                }
+                
+                document.getElementById('filteredLecturers').textContent = JSON.stringify(filteredLecturers, null, 2);
+                
+                console.log('Current User:', currentUser);
+                console.log('All Lecturers:', allLecturers);
+                console.log('Filtered Lecturers:', filteredLecturers);
+            })
+            .catch(err => {
+                console.error('Error:', err);
+                document.getElementById('allUsers').textContent = 'Error: ' + err.message;
+            });
+    </script>
+</body>
+</html>

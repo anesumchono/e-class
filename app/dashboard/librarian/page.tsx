@@ -1,20 +1,37 @@
 "use client"
 
+import { useState, useEffect } from "react"
 import { useAuth } from "@/lib/auth-context"
-import { mockLibraryResources } from "@/lib/mock-data"
+import { libraryAPI } from "@/lib/api"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { QuickActions } from "@/components/quick-actions"
 import Link from "next/link"
-import { Library, BookOpen, CheckCircle, XCircle, ArrowRight } from "lucide-react"
+import { Library, BookOpen, FolderOpen, ArrowRight, Plus } from "lucide-react"
 
 export default function LibrarianDashboard() {
   const { user } = useAuth()
+  const [resources, setResources] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
 
-  const totalResources = mockLibraryResources.length
-  const availableResources = mockLibraryResources.filter((r) => r.available).length
-  const unavailableResources = mockLibraryResources.filter((r) => !r.available).length
+  useEffect(() => {
+    fetchResources()
+  }, [])
 
-  const categories = [...new Set(mockLibraryResources.map((r) => r.category))]
+  const fetchResources = async () => {
+    try {
+      const response = await libraryAPI.getAll()
+      const data = response.data.data || response.data || []
+      setResources(data)
+    } catch (err) {
+      console.error('Error fetching resources:', err)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const totalResources = resources.length
+  const categories = [...new Set(resources.map((r) => r.category))].filter(Boolean)
 
   const stats = [
     {
@@ -25,23 +42,31 @@ export default function LibrarianDashboard() {
     },
     {
       label: "Available",
-      value: availableResources,
-      icon: CheckCircle,
+      value: totalResources,
+      icon: BookOpen,
       color: "bg-accent/10 text-accent",
     },
     {
       label: "Checked Out",
-      value: unavailableResources,
-      icon: XCircle,
+      value: 0,
+      icon: BookOpen,
       color: "bg-destructive/10 text-destructive",
     },
     {
       label: "Categories",
       value: categories.length,
-      icon: BookOpen,
+      icon: FolderOpen,
       color: "bg-primary/10 text-primary",
     },
   ]
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <p className="text-muted-foreground">Loading dashboard...</p>
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -83,33 +108,37 @@ export default function LibrarianDashboard() {
             </Button>
           </CardHeader>
           <CardContent>
-            <div className="flex flex-col gap-3">
-              {mockLibraryResources.slice(0, 4).map((resource) => (
-                <div
-                  key={resource.id}
-                  className="flex items-center justify-between p-3 bg-muted rounded-lg"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center">
-                      <BookOpen className="w-5 h-5 text-primary" />
-                    </div>
-                    <div>
-                      <p className="font-medium text-foreground">{resource.title}</p>
-                      <p className="text-sm text-muted-foreground">{resource.author}</p>
-                    </div>
-                  </div>
-                  <span
-                    className={`text-xs px-2 py-1 rounded ${
-                      resource.available
-                        ? "bg-accent/10 text-accent"
-                        : "bg-destructive/10 text-destructive"
-                    }`}
+            {resources.length === 0 ? (
+              <div className="text-center py-8">
+                <BookOpen className="w-12 h-12 mx-auto text-muted-foreground mb-3" />
+                <p className="text-muted-foreground">No resources yet</p>
+                <Button variant="outline" size="sm" className="mt-3" asChild>
+                  <Link href="/dashboard/librarian/resources">Add Resource</Link>
+                </Button>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3">
+                {resources.slice(0, 4).map((resource) => (
+                  <div
+                    key={resource.id}
+                    className="flex items-center justify-between p-3 bg-muted rounded-lg"
                   >
-                    {resource.available ? "Available" : "Checked Out"}
-                  </span>
-                </div>
-              ))}
-            </div>
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center">
+                        <BookOpen className="w-5 h-5 text-primary" />
+                      </div>
+                      <div>
+                        <p className="font-medium text-foreground">{resource.title}</p>
+                        <p className="text-sm text-muted-foreground">{resource.author}</p>
+                      </div>
+                    </div>
+                    <span className="text-xs px-2 py-1 rounded bg-accent/10 text-accent">
+                      {resource.category}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -127,25 +156,29 @@ export default function LibrarianDashboard() {
             </Button>
           </CardHeader>
           <CardContent>
-            <div className="flex flex-col gap-3">
-              {categories.map((category) => {
-                const count = mockLibraryResources.filter((r) => r.category === category).length
-                const availableCount = mockLibraryResources.filter(
-                  (r) => r.category === category && r.available
-                ).length
-                return (
-                  <div key={category} className="flex items-center justify-between p-3 bg-muted rounded-lg">
-                    <div>
-                      <p className="font-medium text-foreground">{category}</p>
-                      <p className="text-sm text-muted-foreground">{count} resources</p>
+            {categories.length === 0 ? (
+              <div className="text-center py-8">
+                <FolderOpen className="w-12 h-12 mx-auto text-muted-foreground mb-3" />
+                <p className="text-muted-foreground">No categories yet</p>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3">
+                {categories.slice(0, 3).map((category) => {
+                  const count = resources.filter((r) => r.category === category).length
+                  return (
+                    <div key={category} className="flex items-center justify-between p-3 bg-muted rounded-lg">
+                      <div>
+                        <p className="font-medium text-foreground">{category}</p>
+                        <p className="text-sm text-muted-foreground">{count} resources</p>
+                      </div>
+                      <span className="text-xs bg-accent/10 text-accent px-2 py-1 rounded">
+                        {count} available
+                      </span>
                     </div>
-                    <span className="text-xs bg-accent/10 text-accent px-2 py-1 rounded">
-                      {availableCount} available
-                    </span>
-                  </div>
-                )
-              })}
-            </div>
+                  )
+                })}
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>

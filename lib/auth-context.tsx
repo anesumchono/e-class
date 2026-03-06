@@ -57,16 +57,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const logout = useCallback(async () => {
-    try {
-      await authAPI.logout()
-    } catch (err) {
-      console.error('Logout error:', err)
-    } finally {
-      localStorage.removeItem('auth_token')
-      localStorage.removeItem('user')
-      setUser(null)
-    }
+  const logout = useCallback(() => {
+    // Clear local storage and user state
+    localStorage.removeItem('auth_token')
+    localStorage.removeItem('user')
+    setUser(null)
   }, [])
 
   const getSavedIdentifier = useCallback(() => {

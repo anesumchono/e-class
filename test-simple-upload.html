@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Simple Upload Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 20px;
+        }
+        .log {
+            background: #f5f5f5;
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 5px;
+            font-family: monospace;
+            font-size: 12px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .error { color: red; }
+        .success { color: green; }
+        .info { color: blue; }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Simple Upload Test</h1>
+    
+    <div>
+        <input type="file" id="fileInput" accept=".pdf,.doc,.docx,.txt,.epub">
+        <button onclick="testUpload()">Test Upload</button>
+        <button onclick="clearLog()">Clear Log</button>
+    </div>
+
+    <div id="log" class="log"></div>
+
+    <script>
+        function log(message, type = 'info') {
+            const logDiv = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            const className = type;
+            logDiv.innerHTML += `<div class="${className}">[${timestamp}] ${message}</div>`;
+            logDiv.scrollTop = logDiv.scrollHeight;
+            console.log(message);
+        }
+
+        function clearLog() {
+            document.getElementById('log').innerHTML = '';
+        }
+
+        async function testUpload() {
+            const fileInput = document.getElementById('fileInput');
+            
+            if (!fileInput.files[0]) {
+                log('Please select a file first', 'error');
+                return;
+            }
+
+            const file = fileInput.files[0];
+            log(`Selected file: ${file.name} (${file.size} bytes, ${file.type})`, 'info');
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            log('Sending upload request to: http://localhost/e-classroom/upload-file.php', 'info');
+
+            try {
+                const response = await fetch('http://localhost/e-classroom/upload-file.php', {
+                    method: 'POST',
+                    body: formData,
+                });
+
+                log(`Response status: ${response.status} ${response.statusText}`, response.ok ? 'success' : 'error');
+                
+                const contentType = response.headers.get('content-type');
+                log(`Response content-type: ${contentType}`, 'info');
+
+                const text = await response.text();
+                log(`Response body: ${text}`, 'info');
+
+                try {
+                    const data = JSON.parse(text);
+                    if (data.success) {
+                        log(`✓ Upload successful!`, 'success');
+                        log(`File path: ${data.file_path}`, 'success');
+                        log(`Access URL: http://localhost/e-classroom/uploads/${data.file_path}`, 'success');
+                    } else {
+                        log(`✗ Upload failed: ${data.error}`, 'error');
+                        if (data.debug) {
+                            log(`Debug info: ${JSON.stringify(data.debug)}`, 'info');
+                        }
+                    }
+                } catch (e) {
+                    log(`✗ Response is not valid JSON`, 'error');
+                }
+
+            } catch (error) {
+                log(`✗ Fetch error: ${error.message}`, 'error');
+                log(`This usually means:`, 'error');
+                log(`1. XAMPP Apache is not running`, 'error');
+                log(`2. The upload-file.php file doesn't exist`, 'error');
+                log(`3. There's a network/CORS issue`, 'error');
+            }
+        }
+    </script>
+</body>
+</html>

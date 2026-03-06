@@ -38,8 +38,13 @@ api.interceptors.response.use(
 
 // Auth API
 export const authAPI = {
-  login: (identifier: string, password: string, faculty?: string) =>
-    api.post('', { identifier, password, faculty, action: 'login' }),
+  login: (identifier: string, password: string, faculty?: string) => {
+    const payload: any = { identifier, password, action: 'login' }
+    if (faculty) {
+      payload.faculty = faculty
+    }
+    return api.post('', payload)
+  },
   
   register: (data: {
     name: string
@@ -56,18 +61,16 @@ export const authAPI = {
     faculty?: string // Required for staff
   }) => api.post('', { ...data, action: 'register' }),
   
-  logout: () => api.post('', { action: 'logout' }),
-  
   getUser: () => api.get('?action=user'),
 }
 
 // Users API
 export const usersAPI = {
-  getAll: () => api.get('/users'),
-  getById: (id: string) => api.get(`/users/${id}`),
-  create: (data: any) => api.post('/users', data),
-  update: (id: string, data: any) => api.put(`/users/${id}`, data),
-  delete: (id: string) => api.delete(`/users/${id}`),
+  getAll: () => api.get('?action=users'),
+  getById: (id: string) => api.get(`?action=user&id=${id}`),
+  create: (data: any) => api.post('', { ...data, action: 'create-user' }),
+  update: (id: string, data: any) => api.put('', { ...data, id, action: 'update-user' }),
+  delete: (id: string) => api.delete(`?action=delete-user&id=${id}`),
 }
 
 // Departments API
@@ -81,28 +84,28 @@ export const departmentsAPI = {
 
 // Subjects API
 export const subjectsAPI = {
-  getAll: () => api.get('/subjects'),
-  getById: (id: string) => api.get(`/subjects/${id}`),
-  getByDepartment: (departmentId: string) => api.get(`/departments/${departmentId}/subjects`),
-  create: (data: any) => api.post('/subjects', data),
-  update: (id: string, data: any) => api.put(`/subjects/${id}`, data),
-  delete: (id: string) => api.delete(`/subjects/${id}`),
+  getAll: () => api.get('?action=subjects'),
+  getById: (id: string) => api.get(`?action=subject&id=${id}`),
+  getByDepartment: (departmentId: string) => api.get(`?action=subjects&department_id=${departmentId}`),
+  create: (data: any) => api.post('', { ...data, action: 'create-subject' }),
+  update: (id: string, data: any) => api.put('', { ...data, id, action: 'update-subject' }),
+  delete: (id: string) => api.delete(`?action=delete-subject&id=${id}`),
 }
 
 // Modules API
 export const modulesAPI = {
-  getAll: () => api.get('/modules'),
-  getById: (id: string) => api.get(`/modules/${id}`),
-  getBySubject: (subjectId: string) => api.get(`/subjects/${subjectId}/modules`),
-  getActive: () => api.get('/modules/active'), // Get only active modules
-  getByLecturer: (lecturerId: string) => api.get(`/lecturers/${lecturerId}/modules`), // Lecturer's active modules
-  create: (data: any) => api.post('/modules', data),
-  update: (id: string, data: any) => api.put(`/modules/${id}`, data),
-  delete: (id: string) => api.delete(`/modules/${id}`),
-  activate: (id: string) => api.post(`/modules/${id}/activate`), // HOD activates module
-  deactivate: (id: string) => api.post(`/modules/${id}/deactivate`), // HOD deactivates module
+  getAll: () => api.get('?action=modules'),
+  getById: (id: string) => api.get(`?action=module&id=${id}`),
+  getBySubject: (subjectId: string) => api.get(`?action=modules&subject_id=${subjectId}`),
+  getActive: () => api.get('?action=modules&active=1'),
+  getByLecturer: (lecturerId: string) => api.get(`?action=modules&lecturer_id=${lecturerId}`),
+  create: (data: any) => api.post('', { ...data, action: 'create-module' }),
+  update: (id: string, data: any) => api.put('', { ...data, id, action: 'update-module' }),
+  delete: (id: string) => api.delete(`?action=delete-module&id=${id}`),
+  activate: (id: string) => api.post('', { id, action: 'activate-module' }),
+  deactivate: (id: string) => api.post('', { id, action: 'deactivate-module' }),
   assignLecturer: (id: string, lecturerId: string) => 
-    api.post(`/modules/${id}/assign-lecturer`, { lecturer_id: lecturerId }),
+    api.post('', { module_id: id, lecturer_id: lecturerId, action: 'assign-lecturer' }),
 }
 
 // Classes API
@@ -170,10 +173,10 @@ export const testSubmissionsAPI = {
 
 // Library Resources API
 export const libraryAPI = {
-  getAll: () => api.get('/library-resources'),
-  getById: (id: string) => api.get(`/library-resources/${id}`),
-  search: (query: string) => api.get(`/library-resources/search?q=${query}`),
-  create: (data: any) => api.post('/library-resources', data),
-  update: (id: string, data: any) => api.put(`/library-resources/${id}`, data),
-  delete: (id: string) => api.delete(`/library-resources/${id}`),
+  getAll: () => api.get('?action=library-resources'),
+  getById: (id: string) => api.get(`?action=library-resource&id=${id}`),
+  search: (query: string) => api.get(`?action=library-resources&search=${query}`),
+  create: (data: any) => api.post('', { ...data, action: 'library-resources' }),
+  update: (id: string, data: any) => api.put('', { ...data, id, action: 'update-library-resource' }),
+  delete: (id: string) => api.delete(`?action=library-resources&id=${id}`),
 }

@@ -1,8 +1,7 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { useAuth } from "@/lib/auth-context"
-import { mockClasses, mockEnrollments, mockModules, mockUsers, mockNotes } from "@/lib/mock-data"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -24,66 +23,136 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Plus, Users, FileText, Copy, Check } from "lucide-react"
-import type { Class, Note } from "@/lib/types"
+import { Plus, Users, FileText, Copy, Check, BookOpen } from "lucide-react"
+
+interface Module {
+  id: string
+  name: string
+  code: string
+  faculty: string
+  description?: string
+}
+
+interface Class {
+  id: string
+  name: string
+  description?: string
+  schedule?: string
+  room?: string
+  class_code: string
+  module_id: string
+  module_name: string
+  module_code: string
+  student_count?: number
+}
+
+interface Student {
+  id: string
+  name: string
+  email: string
+  student_id: string
+  enrolled_at: string
+}
 
 export default function LecturerClassesPage() {
   const { user } = useAuth()
-  const [classes, setClasses] = useState<Class[]>(mockClasses)
-  const [notes, setNotes] = useState<Note[]>(mockNotes)
+  const [modules, setModules] = useState<Module[]>([])
+  const [classes, setClasses] = useState<Class[]>([])
   const [selectedClass, setSelectedClass] = useState<Class | null>(null)
+  const [students, setStudents] = useState<Student[]>([])
+  const [loadingStudents, setLoadingStudents] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [copiedCode, setCopiedCode] = useState<string | null>(null)
+  
+  // Create class form state
+  const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [newClassName, setNewClassName] = useState("")
   const [newClassModule, setNewClassModule] = useState("")
   const [newClassDescription, setNewClassDescription] = useState("")
-  const [newNoteTitle, setNewNoteTitle] = useState("")
-  const [newNoteContent, setNewNoteContent] = useState("")
+  const [newClassSchedule, setNewClassSchedule] = useState("")
+  const [newClassRoom, setNewClassRoom] = useState("")
+  const [submitting, setSubmitting] = useState(false)
 
-  const myClasses = classes.filter((c) => c.lecturerId === user?.id)
-  const myModules = mockModules.filter((m) => m.lecturerId === user?.id)
+  useEffect(() => {
+    fetchData()
+  }, [user])
 
-  const generateClassCode = () => {
-    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-    let code = ""
-    for (let i = 0; i < 6; i++) {
-      code += chars.charAt(Math.floor(Math.random() * chars.length))
+  const fetchData = async () => {
+    if (!user?.id) return
+    
+    try {
+      setLoading(true)
+      
+      // Fetch lecturer's assigned modules
+      const modulesRes = await fetch('http://localhost/e-classroom/api/index.php?action=modules')
+      const modulesData = await modulesRes.json()
+      
+      // Filter modules assigned to this lecturer
+      const assignedModules = (modulesData.data || []).filter((m: any) => 
+        m.lecturer_id === user.id
+      )
+      
+      // Fetch lecturer's classes
+      const classesRes = await fetch(`http://localhost/e-classroom/api/index.php?action=classes&lecturer_id=${user.id}`)
+      const classesData = await classesRes.json()
+      
+      setModules(assignedModules)
+      setClasses(classesData.data || [])
+    } catch (err) {
+      console.error('Error fetching data:', err)
+    } finally {
+      setLoading(false)
     }
-    return code
   }
 
-  const handleCreateClass = () => {
-    if (!newClassName || !newClassModule || !user) return
-    
-    const newClass: Class = {
-      id: String(classes.length + 1),
-      name: newClassName,
-      code: generateClassCode(),
-      moduleId: newClassModule,
-      lecturerId: user.id,
-      description: newClassDescription,
-      createdAt: new Date().toISOString().split("T")[0],
+  const handleCreateClass = async () => {
+    if (!newClassName || !newClassModule || !user?.id) {
+      alert('Please fill in class name and select a module')
+      return
     }
-    
-    setClasses([...classes, newClass])
-    setNewClassName("")
-    setNewClassModule("")
-    setNewClassDescription("")
-  }
 
-  const handleCreateNote = () => {
-    if (!selectedClass || !newNoteTitle || !newNoteContent) return
-    
-    const newNote: Note = {
-      id: String(notes.length + 1),
-      classId: selectedClass.id,
-      title: newNoteTitle,
-      content: newNoteContent,
-      createdAt: new Date().toISOString().split("T")[0],
+    try {
+      setSubmitting(true)
+      
+      const response = await fetch('http://localhost/e-classroom/api/index.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'classes',
+          module_id: newClassModule,
+          lecturer_id: user.id,
+          name: newClassName,
+          description: newClassDescription || null,
+          schedule: newClassSchedule || null,
+          room: newClassRoom || null,
+          max_students: 50
+        })
+      })
+
+      const data = await response.json()
+      
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to create class')
+      }
+
+      alert(`Class created successfully! Class code: ${data.class_code}`)
+      
+      // Reset form
+      setNewClassName("")
+      setNewClassModule("")
+      setNewClassDescription("")
+      setNewClassSchedule("")
+      setNewClassRoom("")
+      setIsDialogOpen(false)
+      
+      // Refresh classes
+      await fetchData()
+    } catch (err: any) {
+      console.error('Create class error:', err)
+      alert(err.message || 'Failed to create class. Please try again.')
+    } finally {
+      setSubmitting(false)
     }
-    
-    setNotes([...notes, newNote])
-    setNewNoteTitle("")
-    setNewNoteContent("")
   }
 
   const copyClassCode = (code: string) => {
@@ -92,13 +161,31 @@ export default function LecturerClassesPage() {
     setTimeout(() => setCopiedCode(null), 2000)
   }
 
-  const getClassStudents = (classId: string) => {
-    const enrollments = mockEnrollments.filter((e) => e.classId === classId)
-    return enrollments.map((e) => mockUsers.find((u) => u.id === e.studentId)).filter(Boolean)
+  const fetchClassStudents = async (classId: string) => {
+    try {
+      setLoadingStudents(true)
+      const response = await fetch(`http://localhost/e-classroom/api/index.php?action=class-students&class_id=${classId}`)
+      const data = await response.json()
+      setStudents(data.data || [])
+    } catch (err) {
+      console.error('Error fetching students:', err)
+      setStudents([])
+    } finally {
+      setLoadingStudents(false)
+    }
   }
 
-  const getClassNotes = (classId: string) => {
-    return notes.filter((n) => n.classId === classId)
+  const handleSelectClass = (cls: Class) => {
+    setSelectedClass(cls)
+    fetchClassStudents(cls.id)
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <p className="text-muted-foreground">Loading classes...</p>
+      </div>
+    )
   }
 
   return (
@@ -108,9 +195,9 @@ export default function LecturerClassesPage() {
           <h1 className="text-2xl font-bold text-foreground">My Classes</h1>
           <p className="text-muted-foreground">Create and manage your classes</p>
         </div>
-        <Dialog>
+        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button>
+            <Button disabled={modules.length === 0}>
               <Plus className="w-4 h-4 mr-2" />
               Create Class
             </Button>
@@ -124,22 +211,23 @@ export default function LecturerClassesPage() {
             </DialogHeader>
             <div className="flex flex-col gap-4 mt-4">
               <div className="flex flex-col gap-2">
-                <Label htmlFor="className">Class Name</Label>
+                <Label htmlFor="className">Class Name <span className="text-destructive">*</span></Label>
                 <Input
                   id="className"
-                  placeholder="e.g., Python Programming 2024"
+                  placeholder="e.g., Programming Fundamentals - Morning"
                   value={newClassName}
                   onChange={(e) => setNewClassName(e.target.value)}
                 />
               </div>
+              
               <div className="flex flex-col gap-2">
-                <Label htmlFor="module">Module</Label>
+                <Label htmlFor="module">Module <span className="text-destructive">*</span></Label>
                 <Select value={newClassModule} onValueChange={setNewClassModule}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select a module" />
                   </SelectTrigger>
                   <SelectContent>
-                    {myModules.map((module) => (
+                    {modules.map((module) => (
                       <SelectItem key={module.id} value={module.id}>
                         {module.name} ({module.code})
                       </SelectItem>
@@ -147,6 +235,27 @@ export default function LecturerClassesPage() {
                   </SelectContent>
                 </Select>
               </div>
+              
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="schedule">Schedule (Optional)</Label>
+                <Input
+                  id="schedule"
+                  placeholder="e.g., Mon/Wed/Fri 9:00-11:00"
+                  value={newClassSchedule}
+                  onChange={(e) => setNewClassSchedule(e.target.value)}
+                />
+              </div>
+              
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="room">Room (Optional)</Label>
+                <Input
+                  id="room"
+                  placeholder="e.g., Lab 101"
+                  value={newClassRoom}
+                  onChange={(e) => setNewClassRoom(e.target.value)}
+                />
+              </div>
+              
               <div className="flex flex-col gap-2">
                 <Label htmlFor="description">Description (Optional)</Label>
                 <Textarea
@@ -154,70 +263,113 @@ export default function LecturerClassesPage() {
                   placeholder="Brief description of the class"
                   value={newClassDescription}
                   onChange={(e) => setNewClassDescription(e.target.value)}
+                  rows={3}
                 />
               </div>
-              <Button onClick={handleCreateClass} disabled={!newClassName || !newClassModule}>
-                Create Class
+              
+              <Button 
+                onClick={handleCreateClass} 
+                disabled={!newClassName || !newClassModule || submitting}
+              >
+                {submitting ? 'Creating...' : 'Create Class'}
               </Button>
             </div>
           </DialogContent>
         </Dialog>
       </div>
 
+      {modules.length === 0 && (
+        <Card>
+          <CardContent className="p-8 text-center">
+            <BookOpen className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
+            <h3 className="text-lg font-medium text-foreground mb-2">No Modules Assigned</h3>
+            <p className="text-muted-foreground">
+              You need to be assigned to modules by your HOD before you can create classes.
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-1 flex flex-col gap-4">
-          <h2 className="text-lg font-semibold text-foreground">All Classes</h2>
-          {myClasses.length === 0 ? (
+          <h2 className="text-lg font-semibold text-foreground">All Classes ({classes.length})</h2>
+          {classes.length === 0 ? (
             <Card>
               <CardContent className="p-6 text-center">
                 <p className="text-muted-foreground">No classes created yet.</p>
+                {modules.length > 0 && (
+                  <Button 
+                    variant="outline" 
+                    className="mt-3"
+                    onClick={() => setIsDialogOpen(true)}
+                  >
+                    Create Your First Class
+                  </Button>
+                )}
               </CardContent>
             </Card>
           ) : (
-            myClasses.map((cls) => {
-              const module = myModules.find((m) => m.id === cls.moduleId)
-              const studentCount = getClassStudents(cls.id).length
+            classes.map((cls) => {
               return (
                 <Card
                   key={cls.id}
-                  className={`cursor-pointer transition-colors ${
+                  className={`cursor-pointer transition-colors hover:shadow-md ${
                     selectedClass?.id === cls.id ? "ring-2 ring-primary" : ""
                   }`}
-                  onClick={() => setSelectedClass(cls)}
+                  onClick={() => handleSelectClass(cls)}
                 >
                   <CardContent className="p-4">
                     <div className="flex items-start justify-between mb-2">
-                      <div>
+                      <div className="flex-1">
                         <p className="font-medium text-foreground">{cls.name}</p>
-                        <p className="text-sm text-muted-foreground">{module?.name}</p>
+                        <p className="text-sm text-muted-foreground">
+                          {cls.module_name} ({cls.module_code})
+                        </p>
                       </div>
-                      <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                        <Users className="w-4 h-4" />
-                        {studentCount}
+                      <div className="flex flex-col items-end gap-2">
+                        <code className="text-lg font-bold font-mono bg-primary/10 text-primary px-3 py-1 rounded border-2 border-primary/20">
+                          {cls.class_code}
+                        </code>
+                        <div className="flex items-center gap-1 text-sm text-muted-foreground">
+                          <Users className="w-4 h-4" />
+                          {cls.student_count || 0}
+                        </div>
                       </div>
                     </div>
-                    <div className="flex items-center justify-between mt-3 pt-3 border-t border-border">
-                      <span className="text-xs text-muted-foreground">Code:</span>
-                      <div className="flex items-center gap-2">
-                        <code className="text-sm font-mono bg-muted px-2 py-1 rounded">
-                          {cls.code}
-                        </code>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            copyClassCode(cls.code)
-                          }}
-                        >
-                          {copiedCode === cls.code ? (
-                            <Check className="w-3 h-3 text-accent" />
-                          ) : (
-                            <Copy className="w-3 h-3" />
-                          )}
-                        </Button>
-                      </div>
+                    
+                    {cls.schedule && (
+                      <p className="text-xs text-muted-foreground mb-2">
+                        📅 {cls.schedule}
+                      </p>
+                    )}
+                    
+                    {cls.room && (
+                      <p className="text-xs text-muted-foreground mb-2">
+                        📍 {cls.room}
+                      </p>
+                    )}
+                    
+                    <div className="flex items-center justify-end mt-3 pt-3 border-t border-border">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          copyClassCode(cls.class_code)
+                        }}
+                      >
+                        {copiedCode === cls.class_code ? (
+                          <>
+                            <Check className="w-4 h-4 mr-2 text-accent" />
+                            Copied!
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-4 h-4 mr-2" />
+                            Copy Code
+                          </>
+                        )}
+                      </Button>
                     </div>
                   </CardContent>
                 </Card>
@@ -231,81 +383,130 @@ export default function LecturerClassesPage() {
             <Card>
               <CardHeader>
                 <CardTitle>{selectedClass.name}</CardTitle>
-                <CardDescription>{selectedClass.description || "No description"}</CardDescription>
+                <CardDescription>
+                  {selectedClass.module_name} ({selectedClass.module_code})
+                  {selectedClass.description && ` • ${selectedClass.description}`}
+                </CardDescription>
               </CardHeader>
               <CardContent>
-                <Tabs defaultValue="students">
+                <Tabs defaultValue="overview">
                   <TabsList className="mb-4">
+                    <TabsTrigger value="overview">Overview</TabsTrigger>
                     <TabsTrigger value="students">Students</TabsTrigger>
-                    <TabsTrigger value="notes">Notes</TabsTrigger>
                   </TabsList>
                   
-                  <TabsContent value="students">
-                    <div className="flex flex-col gap-3">
-                      {getClassStudents(selectedClass.id).length === 0 ? (
-                        <p className="text-muted-foreground text-sm">No students enrolled yet.</p>
-                      ) : (
-                        getClassStudents(selectedClass.id).map((student) => (
-                          <div
-                            key={student?.id}
-                            className="flex items-center gap-3 p-3 bg-muted rounded-lg"
-                          >
-                            <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center">
-                              <span className="text-sm font-medium text-primary">
-                                {student?.name.split(" ").map((n) => n[0]).join("")}
-                              </span>
+                  <TabsContent value="overview">
+                    <div className="flex flex-col gap-4">
+                      <div className="grid grid-cols-2 gap-4">
+                        <Card>
+                          <CardContent className="p-4">
+                            <div className="text-center">
+                              <p className="text-2xl font-bold text-foreground">
+                                {selectedClass.student_count || 0}
+                              </p>
+                              <p className="text-sm text-muted-foreground">Students Enrolled</p>
                             </div>
-                            <div>
-                              <p className="font-medium text-foreground">{student?.name}</p>
-                              <p className="text-sm text-muted-foreground">{student?.ecNumber}</p>
+                          </CardContent>
+                        </Card>
+                        <Card>
+                          <CardContent className="p-4">
+                            <div className="text-center">
+                              <p className="text-2xl font-bold text-primary">
+                                {selectedClass.class_code}
+                              </p>
+                              <p className="text-sm text-muted-foreground">Class Code</p>
                             </div>
-                          </div>
-                        ))
-                      )}
+                          </CardContent>
+                        </Card>
+                      </div>
+                      
+                      <div className="p-4 bg-muted rounded-lg">
+                        <h4 className="font-medium text-foreground mb-2">Class Information</h4>
+                        <div className="space-y-2 text-sm">
+                          {selectedClass.schedule && (
+                            <p><span className="font-medium">Schedule:</span> {selectedClass.schedule}</p>
+                          )}
+                          {selectedClass.room && (
+                            <p><span className="font-medium">Room:</span> {selectedClass.room}</p>
+                          )}
+                          {selectedClass.description && (
+                            <p><span className="font-medium">Description:</span> {selectedClass.description}</p>
+                          )}
+                        </div>
+                      </div>
+                      
+                      <div className="p-4 bg-primary/5 border border-primary/20 rounded-lg">
+                        <h4 className="font-medium text-foreground mb-2">Share Class Code</h4>
+                        <p className="text-sm text-muted-foreground mb-3">
+                          Students can join this class using the code: <code className="bg-background px-2 py-1 rounded">{selectedClass.class_code}</code>
+                        </p>
+                        <Button 
+                          variant="outline" 
+                          size="sm"
+                          onClick={() => copyClassCode(selectedClass.class_code)}
+                        >
+                          {copiedCode === selectedClass.class_code ? (
+                            <>
+                              <Check className="w-4 h-4 mr-2" />
+                              Copied!
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-4 h-4 mr-2" />
+                              Copy Code
+                            </>
+                          )}
+                        </Button>
+                      </div>
                     </div>
                   </TabsContent>
                   
-                  <TabsContent value="notes">
-                    <div className="flex flex-col gap-4">
-                      <div className="flex flex-col gap-3 p-4 border border-border rounded-lg">
-                        <h4 className="font-medium text-foreground">Add New Note</h4>
-                        <Input
-                          placeholder="Note title"
-                          value={newNoteTitle}
-                          onChange={(e) => setNewNoteTitle(e.target.value)}
-                        />
-                        <Textarea
-                          placeholder="Note content..."
-                          value={newNoteContent}
-                          onChange={(e) => setNewNoteContent(e.target.value)}
-                          rows={4}
-                        />
-                        <Button
-                          onClick={handleCreateNote}
-                          disabled={!newNoteTitle || !newNoteContent}
-                        >
-                          <FileText className="w-4 h-4 mr-2" />
-                          Add Note
-                        </Button>
-                      </div>
+                  <TabsContent value="students">
+                    <div className="flex flex-col gap-3">
+                      <p className="text-sm text-muted-foreground">
+                        Students enrolled: {selectedClass.student_count || 0}
+                      </p>
                       
-                      <div className="flex flex-col gap-3">
-                        {getClassNotes(selectedClass.id).length === 0 ? (
-                          <p className="text-muted-foreground text-sm">No notes added yet.</p>
-                        ) : (
-                          getClassNotes(selectedClass.id).map((note) => (
-                            <div key={note.id} className="p-4 bg-muted rounded-lg">
-                              <div className="flex items-center justify-between mb-2">
-                                <h4 className="font-medium text-foreground">{note.title}</h4>
-                                <span className="text-xs text-muted-foreground">
-                                  {new Date(note.createdAt).toLocaleDateString()}
-                                </span>
-                              </div>
-                              <p className="text-sm text-muted-foreground">{note.content}</p>
-                            </div>
-                          ))
-                        )}
-                      </div>
+                      {loadingStudents ? (
+                        <div className="text-center py-8">
+                          <p className="text-muted-foreground">Loading students...</p>
+                        </div>
+                      ) : (selectedClass.student_count || 0) === 0 ? (
+                        <div className="text-center py-8">
+                          <Users className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
+                          <p className="text-muted-foreground">No students enrolled yet.</p>
+                          <p className="text-sm text-muted-foreground mt-2">
+                            Share the class code <code className="bg-muted px-2 py-1 rounded">{selectedClass.class_code}</code> with students to get started.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col gap-2">
+                          {students.map((student, index) => (
+                            <Card key={student.id}>
+                              <CardContent className="p-4">
+                                <div className="flex items-center justify-between">
+                                  <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center">
+                                      <span className="text-sm font-medium text-primary">
+                                        {index + 1}
+                                      </span>
+                                    </div>
+                                    <div>
+                                      <p className="font-medium text-foreground">{student.name}</p>
+                                      <p className="text-sm text-muted-foreground">{student.student_id}</p>
+                                    </div>
+                                  </div>
+                                  <div className="text-right">
+                                    <p className="text-xs text-muted-foreground">
+                                      Enrolled: {new Date(student.enrolled_at).toLocaleDateString()}
+                                    </p>
+                                  </div>
+                                </div>
+                              </CardContent>
+                            </Card>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </TabsContent>
                 </Tabs>
@@ -314,6 +515,7 @@ export default function LecturerClassesPage() {
           ) : (
             <Card>
               <CardContent className="p-12 text-center">
+                <BookOpen className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
                 <p className="text-muted-foreground">Select a class to view details</p>
               </CardContent>
             </Card>

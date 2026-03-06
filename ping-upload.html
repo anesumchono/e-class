@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Ping Upload Endpoint</title>
+</head>
+<body>
+    <h1>Testing Upload Endpoint</h1>
+    <div id="result"></div>
+
+    <script>
+        async function testEndpoint() {
+            const resultDiv = document.getElementById('result');
+            
+            // Test 1: Can we reach the endpoint at all?
+            resultDiv.innerHTML += '<h2>Test 1: OPTIONS request (CORS preflight)</h2>';
+            try {
+                const response = await fetch('http://localhost/e-classroom/upload-file.php', {
+                    method: 'OPTIONS',
+                });
+                resultDiv.innerHTML += `<p style="color: green;">✓ OPTIONS request successful: ${response.status}</p>`;
+            } catch (error) {
+                resultDiv.innerHTML += `<p style="color: red;">✗ OPTIONS request failed: ${error.message}</p>`;
+            }
+
+            // Test 2: POST request without file
+            resultDiv.innerHTML += '<h2>Test 2: POST request (no file)</h2>';
+            try {
+                const response = await fetch('http://localhost/e-classroom/upload-file.php', {
+                    method: 'POST',
+                    body: new FormData(),
+                });
+                resultDiv.innerHTML += `<p style="color: green;">✓ POST request reached server: ${response.status}</p>`;
+                const text = await response.text();
+                resultDiv.innerHTML += `<p>Response: ${text}</p>`;
+            } catch (error) {
+                resultDiv.innerHTML += `<p style="color: red;">✗ POST request failed: ${error.message}</p>`;
+                resultDiv.innerHTML += `<p>This means:</p>`;
+                resultDiv.innerHTML += `<ul>`;
+                resultDiv.innerHTML += `<li>XAMPP Apache might not be running</li>`;
+                resultDiv.innerHTML += `<li>The file might not be in the right location</li>`;
+                resultDiv.innerHTML += `<li>There's a CORS or network issue</li>`;
+                resultDiv.innerHTML += `</ul>`;
+            }
+
+            // Test 3: Check if we can access any PHP file
+            resultDiv.innerHTML += '<h2>Test 3: Can we access API?</h2>';
+            try {
+                const response = await fetch('http://localhost/e-classroom/api/index.php?action=departments');
+                resultDiv.innerHTML += `<p style="color: green;">✓ API is accessible: ${response.status}</p>`;
+            } catch (error) {
+                resultDiv.innerHTML += `<p style="color: red;">✗ API not accessible: ${error.message}</p>`;
+                resultDiv.innerHTML += `<p style="color: red; font-weight: bold;">XAMPP Apache is probably not running!</p>`;
+            }
+        }
+
+        // Run tests on page load
+        testEndpoint();
+    </script>
+</body>
+</html>

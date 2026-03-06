@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { modulesAPI, subjectsAPI, usersAPI } from "@/lib/api"
+import { useAuth } from "@/lib/auth-context"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -22,23 +22,42 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion"
-import { Plus, Search, User, BookOpen, ChevronDown } from "lucide-react"
-import type { Module } from "@/lib/types"
+import { Plus, Search, User, BookOpen } from "lucide-react"
+
+interface Module {
+  id: string
+  name: string
+  code: string
+  faculty: string
+  description?: string
+  lecturer_id?: string
+  lecturer_name?: string
+  is_active: boolean
+}
+
+interface Lecturer {
+  id: string
+  name: string
+  ec_number: string
+  faculty: string
+}
 
 export default function ModulesPage() {
+  const { user: currentUser } = useAuth()
   const [searchQuery, setSearchQuery] = useState("")
   const [modules, setModules] = useState<Module[]>([])
-  const [subjects, setSubjects] = useState<any[]>([])
-  const [lecturers, setLecturers] = useState<any[]>([])
+  const [lecturers, setLecturers] = useState<Lecturer[]>([])
   const [filterStatus, setFilterStatus] = useState<"all" | "assigned" | "unassigned">("all")
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  
+  // New module form state
+  const [isDialogOpen, setIsDialogOpen] = useState(false)
+  const [newModuleName, setNewModuleName] = useState("")
+  const [newModuleCode, setNewModuleCode] = useState("")
+  const [newModuleLecturer, setNewModuleLecturer] = useState("")
+  const [newModuleDescription, setNewModuleDescription] = useState("")
+  const [submitting, setSubmitting] = useState(false)
 
   // Fetch data from API
   useEffect(() => {
@@ -47,123 +66,144 @@ export default function ModulesPage() {
         setLoading(true)
         setError(null)
         
-        console.log('Fetching modules data...')
-        const [modulesRes, subjectsRes, usersRes] = await Promise.all([
-          modulesAPI.getAll(),
-          subjectsAPI.getAll(),
-          usersAPI.getAll(),
+        console.log('Fetching modules and users data...')
+        const [modulesRes, usersRes] = await Promise.all([
+          fetch('http://localhost/e-classroom/api/index.php?action=modules'),
+          fetch('http://localhost/e-classroom/api/index.php?action=users')
         ])
         
-        console.log('Modules response:', modulesRes.data)
-        console.log('Subjects response:', subjectsRes.data)
-        console.log('Users response:', usersRes.data)
+        const modulesData = await modulesRes.json()
+        const usersData = await usersRes.json()
         
-        // Transform API response to match frontend expectations
-        const transformedModules = modulesRes.data.map((m: any) => ({
-          id: m.id,
-          name: m.name,
-          code: m.code,
-          description: m.description,
-          subjectId: m.subject_id,
-          lecturerId: m.lecturer_id,
-          isActive: m.is_active,
-          activatedAt: m.activated_at,
-          activatedBy: m.activated_by,
-        }))
+        console.log('Modules response:', modulesData)
+        console.log('Users response:', usersData)
         
-        const transformedSubjects = subjectsRes.data.map((s: any) => ({
-          id: s.id,
-          name: s.name,
-          code: s.code,
-          departmentId: s.department_id,
-        }))
+        // Extract data arrays
+        const allModules = modulesData.data || []
+        const allUsers = usersData.data || []
         
-        setModules(transformedModules)
-        setSubjects(transformedSubjects)
-        setLecturers(usersRes.data.filter((u: any) => u.role === 'lecturer'))
+        // Filter modules by HOD's faculty
+        const facultyModules = allModules.filter((m: any) => 
+          m.faculty?.toLowerCase() === currentUser?.faculty?.toLowerCase()
+        )
         
-        console.log('Transformed modules:', transformedModules)
-        console.log('Transformed subjects:', transformedSubjects)
+        // Filter lecturers by HOD's faculty
+        const facultyLecturers = allUsers.filter((u: any) => 
+          u.role === 'lecturer' && u.faculty?.toLowerCase() === currentUser?.faculty?.toLowerCase()
+        )
+        
+        setModules(facultyModules)
+        setLecturers(facultyLecturers)
+        
+        console.log('Faculty modules:', facultyModules)
+        console.log('Faculty lecturers:', facultyLecturers)
       } catch (err: any) {
-        const errorMsg = err.response?.data?.message || err.message || 'Failed to load data'
+        const errorMsg = err.message || 'Failed to load data'
         setError(errorMsg)
         console.error('Error fetching data:', err)
-        console.error('Error details:', err.response?.data)
       } finally {
         setLoading(false)
       }
     }
 
-    fetchData()
-  }, [])
-
-  // Group modules by subject
-  const modulesBySubject = modules.reduce((acc, module) => {
-    const subjectId = module.subjectId
-    if (!acc[subjectId]) {
-      acc[subjectId] = []
+    if (currentUser?.faculty) {
+      fetchData()
     }
-    acc[subjectId].push(module)
-    return acc
-  }, {} as Record<string, Module[]>)
+  }, [currentUser])
 
-  // Filter subjects and modules
-  const filteredSubjects = subjects.filter((subject) => {
-    const subjectModules = modulesBySubject[subject.id] || []
-    return subjectModules.some((m) => {
-      const matchesSearch =
-        m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        m.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        subject.name.toLowerCase().includes(searchQuery.toLowerCase())
+  const handleCreateModule = async () => {
+    if (!newModuleName || !newModuleCode) {
+      alert('Please fill in module name and code')
+      return
+    }
+
+    try {
+      setSubmitting(true)
       
-      const matchesFilter =
-        filterStatus === "all" ||
-        (filterStatus === "assigned" && m.lecturerId) ||
-        (filterStatus === "unassigned" && !m.lecturerId)
+      const response = await fetch('http://localhost/e-classroom/api/index.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create-module',
+          name: newModuleName,
+          code: newModuleCode,
+          faculty: currentUser?.faculty, // Use HOD's faculty
+          lecturer_id: (newModuleLecturer && newModuleLecturer !== 'none') ? newModuleLecturer : null,
+          description: newModuleDescription || null
+        })
+      })
 
-      return matchesSearch && matchesFilter
-    })
-  })
-
-  const getFilteredModulesForSubject = (subjectId: string) => {
-    const subjectModules = modulesBySubject[subjectId] || []
-    return subjectModules.filter((m) => {
-      const matchesSearch =
-        m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        m.code.toLowerCase().includes(searchQuery.toLowerCase())
+      const data = await response.json()
       
-      const matchesFilter =
-        filterStatus === "all" ||
-        (filterStatus === "assigned" && m.lecturerId) ||
-        (filterStatus === "unassigned" && !m.lecturerId)
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to create module')
+      }
 
-      return matchesSearch && matchesFilter
-    })
+      // Reset form
+      setNewModuleName("")
+      setNewModuleCode("")
+      setNewModuleLecturer("")
+      setNewModuleDescription("")
+      setIsDialogOpen(false)
+      
+      // Refresh modules list
+      window.location.reload()
+    } catch (err: any) {
+      alert(err.message || 'Failed to create module')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const handleAssignLecturer = async (moduleId: string, lecturerId: string) => {
     try {
-      if (lecturerId === "unassigned") {
-        // If unassigning, send null
-        await modulesAPI.assignLecturer(moduleId, "")
-        setModules((prev) =>
-          prev.map((m) =>
-            m.id === moduleId ? { ...m, lecturerId: undefined } : m
-          )
-        )
-      } else {
-        await modulesAPI.assignLecturer(moduleId, lecturerId)
-        setModules((prev) =>
-          prev.map((m) =>
-            m.id === moduleId ? { ...m, lecturerId } : m
-          )
-        )
+      const response = await fetch('http://localhost/e-classroom/api/index.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'assign-lecturer',
+          module_id: moduleId,
+          lecturer_id: lecturerId === "unassigned" ? "" : lecturerId
+        })
+      })
+
+      const data = await response.json()
+      
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to assign lecturer')
       }
+
+      // Update local state
+      setModules((prev) =>
+        prev.map((m) =>
+          m.id === moduleId 
+            ? { 
+                ...m, 
+                lecturer_id: lecturerId === "unassigned" ? undefined : lecturerId,
+                lecturer_name: lecturerId === "unassigned" ? undefined : lecturers.find(l => l.id === lecturerId)?.name
+              } 
+            : m
+        )
+      )
     } catch (err: any) {
       console.error('Error assigning lecturer:', err)
-      alert(err.response?.data?.message || 'Failed to assign lecturer')
+      alert(err.message || 'Failed to assign lecturer')
     }
   }
+
+  // Filter modules based on search and status
+  const filteredModules = modules.filter((module) => {
+    const matchesSearch =
+      module.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      module.code.toLowerCase().includes(searchQuery.toLowerCase())
+    
+    const matchesFilter =
+      filterStatus === "all" ||
+      (filterStatus === "assigned" && module.lecturer_id) ||
+      (filterStatus === "unassigned" && !module.lecturer_id)
+
+    return matchesSearch && matchesFilter
+  })
 
   if (loading) {
     return (
@@ -189,9 +229,11 @@ export default function ModulesPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Modules</h1>
-          <p className="text-muted-foreground">Manage modules and lecturer assignments</p>
+          <p className="text-muted-foreground">
+            Manage {currentUser?.faculty} modules and lecturer assignments
+          </p>
         </div>
-        <Dialog>
+        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
             <Button>
               <Plus className="w-4 h-4 mr-2" />
@@ -202,50 +244,57 @@ export default function ModulesPage() {
             <DialogHeader>
               <DialogTitle>Add New Module</DialogTitle>
               <DialogDescription>
-                Create a new module and optionally assign a lecturer.
+                Create a new module for {currentUser?.faculty} department and optionally assign a lecturer.
               </DialogDescription>
             </DialogHeader>
-            <form className="flex flex-col gap-4 mt-4">
+            <form className="flex flex-col gap-4 mt-4" onSubmit={(e) => { e.preventDefault(); handleCreateModule(); }}>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="name">Module Name</Label>
-                <Input id="name" placeholder="e.g., Trees and Graphs" />
+                <Label htmlFor="name">Module Name <span className="text-destructive">*</span></Label>
+                <Input 
+                  id="name" 
+                  placeholder="e.g., Physical Geography" 
+                  value={newModuleName}
+                  onChange={(e) => setNewModuleName(e.target.value)}
+                  required
+                />
               </div>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="code">Module Code</Label>
-                <Input id="code" placeholder="e.g., CS202-M2" />
+                <Label htmlFor="code">Module Code <span className="text-destructive">*</span></Label>
+                <Input 
+                  id="code" 
+                  placeholder="e.g., GEO101" 
+                  value={newModuleCode}
+                  onChange={(e) => setNewModuleCode(e.target.value)}
+                  required
+                />
               </div>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="subject">Subject</Label>
-                <Select>
+                <Label htmlFor="lecturer">Assign Lecturer (Optional)</Label>
+                <Select value={newModuleLecturer} onValueChange={setNewModuleLecturer}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select a subject" />
+                    <SelectValue placeholder={`Select a lecturer from ${currentUser?.faculty}`} />
                   </SelectTrigger>
                   <SelectContent>
-                    {subjects.map((subject) => (
-                      <SelectItem key={subject.id} value={subject.id}>
-                        {subject.name} ({subject.code})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="lecturer">Lecturer (Optional)</Label>
-                <Select>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Assign a lecturer" />
-                  </SelectTrigger>
-                  <SelectContent>
+                    <SelectItem value="none">None (Assign Later)</SelectItem>
                     {lecturers.map((lecturer) => (
                       <SelectItem key={lecturer.id} value={lecturer.id}>
-                        {lecturer.name} ({lecturer.ecNumber})
+                        {lecturer.name} ({lecturer.ec_number})
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
-              <Button type="button" className="mt-2">
-                Add Module
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="description">Description (Optional)</Label>
+                <Input 
+                  id="description" 
+                  placeholder="Brief description of the module" 
+                  value={newModuleDescription}
+                  onChange={(e) => setNewModuleDescription(e.target.value)}
+                />
+              </div>
+              <Button type="submit" disabled={submitting}>
+                {submitting ? 'Creating...' : 'Add Module'}
               </Button>
             </form>
           </DialogContent>
@@ -277,93 +326,90 @@ export default function ModulesPage() {
         </Select>
       </div>
 
-      <Accordion type="multiple" className="w-full">
-        {filteredSubjects.map((subject) => {
-          const subjectModules = getFilteredModulesForSubject(subject.id)
-          const assignedCount = subjectModules.filter((m) => m.lecturerId).length
-          const totalCount = subjectModules.length
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {filteredModules.map((module) => {
+          const lecturer = module.lecturer_id
+            ? lecturers.find((l) => l.id === module.lecturer_id)
+            : null
 
           return (
-            <AccordionItem key={subject.id} value={subject.id}>
-              <AccordionTrigger className="hover:no-underline">
-                <div className="flex items-center justify-between w-full pr-4">
-                  <div className="flex items-center gap-3">
-                    <BookOpen className="w-5 h-5 text-primary" />
-                    <div className="text-left">
-                      <p className="font-semibold">{subject.name}</p>
-                      <p className="text-sm text-muted-foreground">{subject.code}</p>
-                    </div>
+            <Card key={module.id}>
+              <CardHeader className="pb-3">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <CardTitle className="text-lg">{module.name}</CardTitle>
+                    <CardDescription>{module.code}</CardDescription>
                   </div>
-                  <Badge variant="secondary">
-                    {assignedCount}/{totalCount} Assigned
+                  <Badge variant={lecturer ? "default" : "destructive"}>
+                    {lecturer ? "Assigned" : "Unassigned"}
                   </Badge>
                 </div>
-              </AccordionTrigger>
-              <AccordionContent>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4">
-                  {subjectModules.map((module) => {
-                    const lecturer = module.lecturerId
-                      ? lecturers.find((u) => u.id === module.lecturerId)
-                      : null
-
-                    return (
-                      <Card key={module.id}>
-                        <CardHeader className="pb-3">
-                          <div className="flex items-start justify-between">
-                            <div>
-                              <CardTitle className="text-lg">{module.name}</CardTitle>
-                              <CardDescription>{module.code}</CardDescription>
-                            </div>
-                            <Badge variant={lecturer ? "default" : "destructive"}>
-                              {lecturer ? "Assigned" : "Unassigned"}
-                            </Badge>
-                          </div>
-                        </CardHeader>
-                        <CardContent>
-                          <div className="flex flex-col gap-4">
-                            {lecturer ? (
-                              <div className="flex items-center gap-3 p-3 bg-muted rounded-lg">
-                                <div className="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center">
-                                  <User className="w-4 h-4 text-primary" />
-                                </div>
-                                <div>
-                                  <p className="text-sm font-medium text-foreground">{lecturer.name}</p>
-                                  <p className="text-xs text-muted-foreground">{lecturer.ecNumber}</p>
-                                </div>
-                              </div>
-                            ) : null}
-                            
-                            <Select
-                              value={module.lecturerId || "unassigned"}
-                              onValueChange={(v) => handleAssignLecturer(module.id, v)}
-                            >
-                              <SelectTrigger>
-                                <SelectValue placeholder="Assign or change lecturer" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="unassigned">Unassign</SelectItem>
-                                {lecturers.map((lec) => (
-                                  <SelectItem key={lec.id} value={lec.id}>
-                                    {lec.name} ({lec.ecNumber})
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          </div>
-                        </CardContent>
-                      </Card>
-                    )
-                  })}
+              </CardHeader>
+              <CardContent>
+                <div className="flex flex-col gap-4">
+                  {module.description && (
+                    <p className="text-sm text-muted-foreground">
+                      {module.description}
+                    </p>
+                  )}
+                  
+                  {lecturer ? (
+                    <div className="flex items-center gap-3 p-3 bg-muted rounded-lg">
+                      <div className="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center">
+                        <User className="w-4 h-4 text-primary" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium text-foreground">{lecturer.name}</p>
+                        <p className="text-xs text-muted-foreground">EC: {lecturer.ec_number}</p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="p-3 bg-muted/50 rounded-lg border-2 border-dashed">
+                      <p className="text-sm text-muted-foreground text-center">
+                        No lecturer assigned
+                      </p>
+                    </div>
+                  )}
+                  
+                  <Select
+                    value={module.lecturer_id || "unassigned"}
+                    onValueChange={(v) => handleAssignLecturer(module.id, v)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Assign or change lecturer" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="unassigned">Unassign</SelectItem>
+                      {lecturers.map((lec) => (
+                        <SelectItem key={lec.id} value={lec.id}>
+                          {lec.name} (EC: {lec.ec_number})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
-              </AccordionContent>
-            </AccordionItem>
+              </CardContent>
+            </Card>
           )
         })}
-      </Accordion>
+      </div>
 
-      {filteredSubjects.length === 0 && (
+      {filteredModules.length === 0 && (
         <div className="text-center py-12">
-          <p className="text-muted-foreground">No modules found.</p>
+          <BookOpen className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
+          <p className="text-lg font-medium text-foreground mb-2">No modules found</p>
+          <p className="text-muted-foreground mb-4">
+            {modules.length === 0 
+              ? `No modules created for ${currentUser?.faculty} yet.`
+              : "No modules match your search criteria."
+            }
+          </p>
+          {modules.length === 0 && (
+            <Button onClick={() => setIsDialogOpen(true)}>
+              <Plus className="w-4 h-4 mr-2" />
+              Create First Module
+            </Button>
+          )}
         </div>
       )}
     </div>

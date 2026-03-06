@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import Image from "next/image"
 import Link from "next/link"
 import { authAPI } from "@/lib/api"
+import { useAuth, getRoleDashboardPath } from "@/lib/auth-context"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -28,6 +29,7 @@ export default function StaffRegisterPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [imageError, setImageError] = useState(false)
   const router = useRouter()
+  const { login } = useAuth()
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setFormData({
@@ -61,12 +63,27 @@ export default function StaffRegisterPage() {
         ...formData,
       })
 
-      setSuccess("Registration successful! Redirecting to login...")
+      setSuccess("Registration successful! Logging you in...")
       
-      // Redirect to login after 2 seconds
-      setTimeout(() => {
-        router.push('/')
-      }, 2000)
+      // Auto-login with the registered credentials
+      // Librarians don't need faculty for login
+      const loginSuccess = formData.role === 'librarian' 
+        ? await login(formData.ec_number, formData.password, false)
+        : await login(formData.ec_number, formData.password, false, formData.faculty)
+      
+      if (loginSuccess) {
+        // Get user data and redirect to dashboard
+        const userStr = localStorage.getItem('user')
+        if (userStr) {
+          const user = JSON.parse(userStr)
+          router.push(getRoleDashboardPath(user.role))
+        }
+      } else {
+        // If auto-login fails, redirect to login page
+        setTimeout(() => {
+          router.push('/')
+        }, 2000)
+      }
     } catch (err: any) {
       const errorMsg = err.response?.data?.message || "Registration failed. Please try again."
       setError(errorMsg)
@@ -102,8 +119,14 @@ export default function StaffRegisterPage() {
       <div className="relative z-10 w-full max-w-2xl p-4">
         <div className="flex flex-col items-center mb-6">
           <div className="flex items-center gap-3 mb-2 bg-white/95 backdrop-blur-sm px-6 py-3 rounded-2xl shadow-2xl">
-            <div className="w-12 h-12 bg-gradient-to-br from-green-600 to-yellow-600 rounded-lg flex items-center justify-center shadow-lg">
-              <GraduationCap className="w-7 h-7 text-white" />
+            <div className="w-14 h-14 relative flex-shrink-0">
+              <Image
+                src="/mtc-logo.png"
+                alt="Masvingo Teachers College"
+                width={56}
+                height={56}
+                className="object-contain"
+              />
             </div>
             <div>
               <h1 className="text-2xl font-bold text-gray-900">Masvingo Teachers College</h1>
@@ -171,7 +194,7 @@ export default function StaffRegisterPage() {
                     id="ec_number"
                     name="ec_number"
                     type="text"
-                    placeholder="e.g., EC001"
+                    placeholder="e.g., EC001, LIB001"
                     value={formData.ec_number}
                     onChange={handleChange}
                     required
@@ -179,21 +202,38 @@ export default function StaffRegisterPage() {
                 </div>
               </div>
 
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="faculty">Faculty *</Label>
-                <Input
-                  id="faculty"
-                  name="faculty"
-                  type="text"
-                  placeholder="e.g., Science, Arts, Commerce"
-                  value={formData.faculty}
-                  onChange={handleChange}
-                  required
-                />
-                <p className="text-xs text-muted-foreground">
-                  Enter your faculty name (case insensitive)
-                </p>
-              </div>
+              {/* Only show Faculty and Department for Lecturer and HOD */}
+              {formData.role !== 'librarian' && (
+                <>
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="faculty">Faculty *</Label>
+                    <Input
+                      id="faculty"
+                      name="faculty"
+                      type="text"
+                      placeholder="e.g., Science, Arts, Commerce"
+                      value={formData.faculty}
+                      onChange={handleChange}
+                      required={formData.role !== 'librarian'}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Enter your faculty name (case insensitive)
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="department">Department (Optional)</Label>
+                    <Input
+                      id="department"
+                      name="department"
+                      type="text"
+                      placeholder="e.g., Computer Science"
+                      value={formData.department}
+                      onChange={handleChange}
+                    />
+                  </div>
+                </>
+              )}
 
               <div className="flex flex-col gap-2">
                 <Label htmlFor="name">Full Name *</Label>
@@ -218,18 +258,6 @@ export default function StaffRegisterPage() {
                   value={formData.email}
                   onChange={handleChange}
                   required
-                />
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="department">Department (Optional)</Label>
-                <Input
-                  id="department"
-                  name="department"
-                  type="text"
-                  placeholder="e.g., Computer Science"
-                  value={formData.department}
-                  onChange={handleChange}
                 />
               </div>
 

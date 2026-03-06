@@ -5,8 +5,9 @@ import { mockClasses, mockEnrollments, mockAssignments, mockSubmissions, mockNot
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { QuickActions } from "@/components/quick-actions"
 import Link from "next/link"
-import { BookOpen, ClipboardList, FileText, PenTool, ArrowRight, Calendar } from "lucide-react"
+import { BookOpen, ClipboardList, FileText, PenTool, ArrowRight, Calendar, Library, Plus } from "lucide-react"
 
 export default function StudentDashboard() {
   const { user } = useAuth()
@@ -58,14 +59,14 @@ export default function StudentDashboard() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Welcome, {user?.name}</h1>
-        <p className="text-muted-foreground">Student Dashboard</p>
+        <h1 className="text-2xl font-bold text-foreground">Welcome back, {user?.name}! 👋</h1>
+        <p className="text-muted-foreground">Here's what's happening with your classes today</p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {stats.map((stat) => (
           <Link key={stat.label} href={stat.href}>
-            <Card className="hover:shadow-md transition-shadow cursor-pointer">
+            <Card className="hover:shadow-lg hover:scale-105 transition-all cursor-pointer border-2 hover:border-primary/50">
               <CardContent className="p-6">
                 <div className="flex items-center justify-between">
                   <div>
@@ -81,6 +82,36 @@ export default function StudentDashboard() {
           </Link>
         ))}
       </div>
+
+      <QuickActions
+        actions={[
+          {
+            label: "Join a Class",
+            description: "Enter class code to enroll",
+            href: "/dashboard/student/classes",
+            icon: Plus,
+            variant: "default",
+          },
+          {
+            label: "View Assignments",
+            description: "Check pending work",
+            href: "/dashboard/student/assignments",
+            icon: ClipboardList,
+          },
+          {
+            label: "Browse Library",
+            description: "Access study materials",
+            href: "/dashboard/student/library",
+            icon: Library,
+          },
+          {
+            label: "My Notes",
+            description: "Review class notes",
+            href: "/dashboard/student/notes",
+            icon: FileText,
+          },
+        ]}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card>

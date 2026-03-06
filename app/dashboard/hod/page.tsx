@@ -3,7 +3,9 @@
 import { useAuth } from "@/lib/auth-context"
 import { mockUsers, mockSubjects, mockModules } from "@/lib/mock-data"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Users, BookOpen, FolderOpen, UserCheck } from "lucide-react"
+import { QuickActions } from "@/components/quick-actions"
+import Link from "next/link"
+import { Users, BookOpen, FolderOpen, UserCheck, Plus, Library } from "lucide-react"
 
 export default function HODDashboard() {
   const { user } = useAuth()
@@ -43,13 +45,13 @@ export default function HODDashboard() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Welcome, {user?.name}</h1>
-        <p className="text-muted-foreground">Head of Department Dashboard</p>
+        <h1 className="text-2xl font-bold text-foreground">Welcome back, {user?.name}! 👋</h1>
+        <p className="text-muted-foreground">Department Overview and Management</p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {stats.map((stat) => (
-          <Card key={stat.label}>
+          <Card key={stat.label} className="hover:shadow-lg hover:scale-105 transition-all border-2 hover:border-primary/50">
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
@@ -64,6 +66,36 @@ export default function HODDashboard() {
           </Card>
         ))}
       </div>
+
+      <QuickActions
+        actions={[
+          {
+            label: "Create Module",
+            description: "Add new module",
+            href: "/dashboard/hod/modules",
+            icon: Plus,
+            variant: "default",
+          },
+          {
+            label: "Manage Lecturers",
+            description: "View staff members",
+            href: "/dashboard/hod/lecturers",
+            icon: Users,
+          },
+          {
+            label: "Manage Subjects",
+            description: "View all subjects",
+            href: "/dashboard/hod/subjects",
+            icon: BookOpen,
+          },
+          {
+            label: "Browse Library",
+            description: "Access resources",
+            href: "/dashboard/hod/library",
+            icon: Library,
+          },
+        ]}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card>

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test Library Downloads</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+        }
+        .test-section {
+            background: #f5f5f5;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+        }
+        .success { color: green; font-weight: bold; }
+        .error { color: red; font-weight: bold; }
+        .info { color: blue; }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        #results {
+            margin-top: 20px;
+            padding: 15px;
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        .resource-item {
+            padding: 10px;
+            margin: 10px 0;
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+    <h1>📚 Library Download Test</h1>
+    
+    <div class="test-section">
+        <h2>Step 1: Check Library Resources</h2>
+        <button onclick="checkResources()">Fetch Library Resources</button>
+        <div id="resources-result"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>Step 2: Test File Access</h2>
+        <p>Click to test if files are accessible:</p>
+        <button onclick="testFile('Musawenkosi.docx')">Test: Musawenkosi.docx</button>
+        <button onclick="testFile('Masvingo Teachers Modules -Secondary.docx')">Test: Masvingo Teachers.docx</button>
+        <div id="file-test-result"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>Step 3: Test Download</h2>
+        <p>These links should download files (if they exist in uploads folder):</p>
+        <a href="http://localhost/e-classroom/uploads/Musawenkosi.docx" download>
+            <button>Download Musawenkosi.docx</button>
+        </a>
+        <a href="http://localhost/e-classroom/uploads/Masvingo Teachers Modules -Secondary.docx" download>
+            <button>Download Masvingo Teachers.docx</button>
+        </a>
+    </div>
+
+    <div id="results"></div>
+
+    <script>
+        async function checkResources() {
+            const resultDiv = document.getElementById('resources-result');
+            resultDiv.innerHTML = '<p>Loading...</p>';
+            
+            try {
+                const response = await fetch('http://localhost/e-classroom/api/index.php?action=library-resources');
+                const data = await response.json();
+                
+                if (data.data && data.data.length > 0) {
+                    let html = '<h3 class="success">✓ Found ' + data.data.length + ' resources</h3>';
+                    html += '<div>';
+                    
+                    data.data.forEach(resource => {
+                        html += '<div class="resource-item">';
+                        html += '<strong>' + resource.title + '</strong><br>';
+                        html += 'Author: ' + resource.author + '<br>';
+                        html += 'Category: ' + resource.category + '<br>';
+                        
+                        if (resource.file_path) {
+                            html += 'File: <span class="info">' + resource.file_path + '</span><br>';
+                            html += 'URL: <a href="http://localhost/e-classroom/uploads/' + resource.file_path + '" target="_blank">http://localhost/e-classroom/uploads/' + resource.file_path + '</a>';
+                        } else if (resource.url) {
+                            html += 'External URL: ' + resource.url;
+                        } else {
+                            html += '<span class="error">No file or URL</span>';
+                        }
+                        
+                        html += '</div>';
+                    });
+                    
+                    html += '</div>';
+                    resultDiv.innerHTML = html;
+                } else {
+                    resultDiv.innerHTML = '<p class="error">✗ No resources found in database</p>';
+                }
+            } catch (error) {
+                resultDiv.innerHTML = '<p class="error">✗ Error: ' + error.message + '</p>';
+            }
+        }
+
+        async function testFile(filename) {
+            const resultDiv = document.getElementById('file-test-result');
+            resultDiv.innerHTML = '<p>Testing ' + filename + '...</p>';
+            
+            const url = 'http://localhost/e-classroom/uploads/' + filename;
+            
+            try {
+                const response = await fetch(url, { method: 'HEAD' });
+                
+                if (response.ok) {
+                    resultDiv.innerHTML = '<p class="success">✓ File exists and is accessible!</p>' +
+                                        '<p>URL: <a href="' + url + '" target="_blank">' + url + '</a></p>';
+                } else {
+                    resultDiv.innerHTML = '<p class="error">✗ File not found (404)</p>' +
+                                        '<p>Make sure the file exists in: C:\\Users\\hp\\Desktop\\e-class\\uploads\\' + filename + '</p>';
+                }
+            } catch (error) {
+                resultDiv.innerHTML = '<p class="error">✗ Error: ' + error.message + '</p>' +
+                                    '<p>Make sure XAMPP Apache is running</p>';
+            }
+        }
+
+        // Auto-run on page load
+        window.onload = function() {
+            checkResources();
+        };
+    </script>
+</body>
+</html>

@@ -30,9 +30,21 @@ export default function DashboardLayout({
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen relative">
+      {/* Background image - more visible for testing */}
+      <div 
+        className="fixed inset-0 bg-cover bg-center -z-10"
+        style={{
+          backgroundImage: 'url(/college-bg.jpg)',
+          filter: 'blur(4px)',
+          opacity: 0.3
+        }}
+      />
+      {/* Light overlay to ensure readability */}
+      <div className="fixed inset-0 bg-white/60 -z-10" />
+      
       <DashboardSidebar />
-      <main className="ml-64 p-6">{children}</main>
+      <main className="ml-64 p-8">{children}</main>
     </div>
   )
 }

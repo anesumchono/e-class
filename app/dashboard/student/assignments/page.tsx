@@ -1,8 +1,7 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { useAuth } from "@/lib/auth-context"
-import { mockClasses, mockEnrollments, mockAssignments, mockSubmissions } from "@/lib/mock-data"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -17,50 +16,169 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Calendar, Upload, Check, FileText } from "lucide-react"
-import type { AssignmentSubmission } from "@/lib/types"
+import { Calendar, Upload, Check, FileText, Download, Clock, AlertTriangle } from "lucide-react"
+
+interface Assignment {
+  id: string
+  title: string
+  description: string
+  due_date: string
+  max_score: number
+  file_path?: string
+  class_name: string
+  module_name: string
+  lecturer_name: string
+  submission_id?: string
+  submitted_at?: string
+  score?: number
+  is_late?: boolean
+}
+
+interface CountdownProps {
+  dueDate: string
+}
+
+function CountdownTimer({ dueDate }: CountdownProps) {
+  const [timeLeft, setTimeLeft] = useState<{
+    days: number
+    hours: number
+    minutes: number
+    seconds: number
+    isOverdue: boolean
+    isWarning: boolean
+  }>({ days: 0, hours: 0, minutes: 0, seconds: 0, isOverdue: false, isWarning: false })
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const now = new Date().getTime()
+      const due = new Date(dueDate).getTime()
+      const difference = due - now
+
+      if (difference > 0) {
+        const days = Math.floor(difference / (1000 * 60 * 60 * 24))
+        const hours = Math.floor((difference % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60))
+        const minutes = Math.floor((difference % (1000 * 60 * 60)) / (1000 * 60))
+        const seconds = Math.floor((difference % (1000 * 60)) / 1000)
+        
+        const totalHours = Math.floor(difference / (1000 * 60 * 60))
+        const isWarning = totalHours <= 5
+        
+        setTimeLeft({ days, hours, minutes, seconds, isOverdue: false, isWarning })
+      } else {
+        setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0, isOverdue: true, isWarning: false })
+      }
+    }, 1000)
+
+    return () => clearInterval(timer)
+  }, [dueDate])
+
+  if (timeLeft.isOverdue) {
+    return (
+      <div className="flex items-center gap-2 text-red-600">
+        <AlertTriangle className="w-4 h-4" />
+        <span className="font-medium">Overdue</span>
+      </div>
+    )
+  }
+
+  const textColor = timeLeft.isWarning ? "text-red-600" : "text-orange-600"
+  
+  return (
+    <div className={`flex items-center gap-2 ${textColor}`}>
+      <Clock className="w-4 h-4" />
+      <span className="font-medium">
+        {timeLeft.days > 0 && `${timeLeft.days}d `}
+        {timeLeft.hours.toString().padStart(2, '0')}:
+        {timeLeft.minutes.toString().padStart(2, '0')}:
+        {timeLeft.seconds.toString().padStart(2, '0')}
+        {timeLeft.isWarning && " remaining"}
+      </span>
+    </div>
+  )
+}
 
 export default function StudentAssignmentsPage() {
   const { user } = useAuth()
-  const [submissions, setSubmissions] = useState<AssignmentSubmission[]>(mockSubmissions)
-  const [selectedFile, setSelectedFile] = useState<string>("")
+  const [assignments, setAssignments] = useState<Assignment[]>([])
+  const [loading, setLoading] = useState(true)
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [submittingAssignment, setSubmittingAssignment] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
 
-  const myEnrollments = mockEnrollments.filter((e) => e.studentId === user?.id)
-  const myClassIds = myEnrollments.map((e) => e.classId)
-  const myClasses = mockClasses.filter((c) => myClassIds.includes(c.id))
-  const myAssignments = mockAssignments.filter((a) => myClassIds.includes(a.classId))
-  const mySubmissions = submissions.filter((s) => s.studentId === user?.id)
+  useEffect(() => {
+    fetchAssignments()
+  }, [user])
 
-  const pendingAssignments = myAssignments.filter(
-    (a) => !mySubmissions.some((s) => s.assignmentId === a.id)
-  )
-  const submittedAssignments = myAssignments.filter((a) =>
-    mySubmissions.some((s) => s.assignmentId === a.id)
-  )
-
-  const handleSubmit = (assignmentId: string) => {
-    if (!selectedFile || !user) return
-
-    const newSubmission: AssignmentSubmission = {
-      id: String(submissions.length + 1),
-      assignmentId,
-      studentId: user.id,
-      fileUrl: `/submissions/${selectedFile}`,
-      submittedAt: new Date().toISOString().split("T")[0],
+  const fetchAssignments = async () => {
+    if (!user?.id) return
+    
+    try {
+      setLoading(true)
+      const response = await fetch(`http://localhost/e-classroom/api/index.php?action=assignments&student_id=${user.id}`)
+      const data = await response.json()
+      
+      if (data.data) {
+        setAssignments(data.data)
+      }
+    } catch (err) {
+      console.error('Error fetching assignments:', err)
+    } finally {
+      setLoading(false)
     }
-
-    setSubmissions([...submissions, newSubmission])
-    setSelectedFile("")
-    setSubmittingAssignment(null)
   }
 
-  const getSubmission = (assignmentId: string) => {
-    return mySubmissions.find((s) => s.assignmentId === assignmentId)
+  const handleSubmit = async (assignmentId: string) => {
+    if (!selectedFile || !user?.id) return
+
+    try {
+      setSubmitting(true)
+      
+      const formData = new FormData()
+      formData.append('action', 'submit-assignment')
+      formData.append('assignment_id', assignmentId)
+      formData.append('student_id', user.id)
+      formData.append('submission_file', selectedFile)
+
+      const response = await fetch('http://localhost/e-classroom/api/index.php', {
+        method: 'POST',
+        body: formData
+      })
+
+      const data = await response.json()
+      
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to submit assignment')
+      }
+
+      // Reset form and refresh assignments
+      setSelectedFile(null)
+      setSubmittingAssignment(null)
+      await fetchAssignments()
+      
+    } catch (err: any) {
+      alert(err.message || 'Failed to submit assignment')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
-  const isOverdue = (dueDate: string) => {
-    return new Date(dueDate) < new Date()
+  const downloadFile = (filePath: string) => {
+    window.open(`http://localhost/e-classroom/api/index.php?action=download-file&file=${filePath}`, '_blank')
+  }
+
+  const formatDateTime = (dateTime: string) => {
+    return new Date(dateTime).toLocaleString()
+  }
+
+  const pendingAssignments = assignments.filter(a => !a.submission_id)
+  const submittedAssignments = assignments.filter(a => a.submission_id)
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <p className="text-muted-foreground">Loading assignments...</p>
+      </div>
+    )
   }
 
   return (
@@ -74,7 +192,7 @@ export default function StudentAssignmentsPage() {
         <Card>
           <CardContent className="p-4">
             <div className="text-center">
-              <p className="text-3xl font-bold text-foreground">{myAssignments.length}</p>
+              <p className="text-3xl font-bold text-foreground">{assignments.length}</p>
               <p className="text-sm text-muted-foreground">Total Assignments</p>
             </div>
           </CardContent>
@@ -117,76 +235,103 @@ export default function StudentAssignmentsPage() {
               </CardContent>
             </Card>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {pendingAssignments.map((assignment) => {
-                const cls = myClasses.find((c) => c.id === assignment.classId)
-                const overdue = isOverdue(assignment.dueDate)
+                const isOverdue = new Date(assignment.due_date) < new Date()
 
                 return (
-                  <Card key={assignment.id}>
+                  <Card key={assignment.id} className={isOverdue ? "border-red-200" : ""}>
                     <CardHeader className="pb-3">
                       <div className="flex items-start justify-between">
                         <div>
                           <CardTitle className="text-lg">{assignment.title}</CardTitle>
-                          <CardDescription>{cls?.name}</CardDescription>
+                          <CardDescription>
+                            {assignment.class_name} - {assignment.module_name}
+                          </CardDescription>
                         </div>
-                        <Badge variant={overdue ? "destructive" : "secondary"}>
-                          {overdue ? "Overdue" : "Due Soon"}
+                        <Badge variant="outline">
+                          {assignment.max_score} pts
                         </Badge>
                       </div>
                     </CardHeader>
                     <CardContent>
-                      <p className="text-sm text-muted-foreground mb-4">
-                        {assignment.description}
-                      </p>
-                      <div className="flex items-center gap-4 text-sm text-muted-foreground mb-4">
-                        <div className="flex items-center gap-1">
-                          <Calendar className="w-4 h-4" />
-                          Due: {new Date(assignment.dueDate).toLocaleDateString()}
-                        </div>
-                        <span>Total: {assignment.totalMarks} marks</span>
-                      </div>
-                      <Dialog
-                        open={submittingAssignment === assignment.id}
-                        onOpenChange={(open) =>
-                          setSubmittingAssignment(open ? assignment.id : null)
-                        }
-                      >
-                        <DialogTrigger asChild>
-                          <Button className="w-full">
-                            <Upload className="w-4 h-4 mr-2" />
-                            Submit Assignment
-                          </Button>
-                        </DialogTrigger>
-                        <DialogContent>
-                          <DialogHeader>
-                            <DialogTitle>Submit Assignment</DialogTitle>
-                            <DialogDescription>
-                              {assignment.title} - {cls?.name}
-                            </DialogDescription>
-                          </DialogHeader>
-                          <div className="flex flex-col gap-4 mt-4">
-                            <div className="flex flex-col gap-2">
-                              <Label>Upload File</Label>
-                              <Input
-                                type="file"
-                                onChange={(e) =>
-                                  setSelectedFile(e.target.files?.[0]?.name || "")
-                                }
-                              />
-                              <p className="text-xs text-muted-foreground">
-                                Supported formats: PDF, DOC, DOCX, ZIP
-                              </p>
-                            </div>
-                            <Button
-                              onClick={() => handleSubmit(assignment.id)}
-                              disabled={!selectedFile}
-                            >
-                              Submit
-                            </Button>
+                      <div className="flex flex-col gap-4">
+                        {assignment.description && (
+                          <p className="text-sm text-muted-foreground">
+                            {assignment.description}
+                          </p>
+                        )}
+                        
+                        <div className="flex items-center gap-4 text-sm">
+                          <div className="flex items-center gap-1">
+                            <Calendar className="w-4 h-4" />
+                            <span>Due: {formatDateTime(assignment.due_date)}</span>
                           </div>
-                        </DialogContent>
-                      </Dialog>
+                        </div>
+                        
+                        <CountdownTimer dueDate={assignment.due_date} />
+                        
+                        <div className="flex items-center gap-2">
+                          {assignment.file_path && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => downloadFile(assignment.file_path!)}
+                            >
+                              <Download className="w-4 h-4 mr-2" />
+                              Download
+                            </Button>
+                          )}
+                          
+                          {!isOverdue && (
+                            <Dialog
+                              open={submittingAssignment === assignment.id}
+                              onOpenChange={(open) =>
+                                setSubmittingAssignment(open ? assignment.id : null)
+                              }
+                            >
+                              <DialogTrigger asChild>
+                                <Button size="sm">
+                                  <Upload className="w-4 h-4 mr-2" />
+                                  Submit
+                                </Button>
+                              </DialogTrigger>
+                              <DialogContent>
+                                <DialogHeader>
+                                  <DialogTitle>Submit Assignment</DialogTitle>
+                                  <DialogDescription>
+                                    {assignment.title} - {assignment.class_name}
+                                  </DialogDescription>
+                                </DialogHeader>
+                                <div className="flex flex-col gap-4 mt-4">
+                                  <div className="flex flex-col gap-2">
+                                    <Label>Upload File <span className="text-destructive">*</span></Label>
+                                    <Input
+                                      type="file"
+                                      onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                                      accept=".pdf,.doc,.docx,.txt,.zip"
+                                    />
+                                    {selectedFile && (
+                                      <p className="text-sm text-muted-foreground">
+                                        Selected: {selectedFile.name}
+                                      </p>
+                                    )}
+                                    <p className="text-xs text-muted-foreground">
+                                      Supported formats: PDF, DOC, DOCX, TXT, ZIP
+                                    </p>
+                                  </div>
+                                  <Button
+                                    onClick={() => handleSubmit(assignment.id)}
+                                    disabled={!selectedFile || submitting}
+                                  >
+                                    {submitting ? 'Submitting...' : 'Submit Assignment'}
+                                  </Button>
+                                </div>
+                              </DialogContent>
+                            </Dialog>
+                          )}
+                        </div>
+                      </div>
                     </CardContent>
                   </Card>
                 )
@@ -199,46 +344,61 @@ export default function StudentAssignmentsPage() {
           {submittedAssignments.length === 0 ? (
             <Card>
               <CardContent className="p-12 text-center">
+                <FileText className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
                 <p className="text-muted-foreground">No submitted assignments yet.</p>
               </CardContent>
             </Card>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {submittedAssignments.map((assignment) => {
-                const cls = myClasses.find((c) => c.id === assignment.classId)
-                const submission = getSubmission(assignment.id)
-
                 return (
                   <Card key={assignment.id}>
                     <CardHeader className="pb-3">
                       <div className="flex items-start justify-between">
                         <div>
                           <CardTitle className="text-lg">{assignment.title}</CardTitle>
-                          <CardDescription>{cls?.name}</CardDescription>
+                          <CardDescription>
+                            {assignment.class_name} - {assignment.module_name}
+                          </CardDescription>
                         </div>
-                        {submission?.grade !== undefined ? (
-                          <Badge variant="default" className="bg-accent text-accent-foreground">
-                            {submission.grade}/{assignment.totalMarks}
-                          </Badge>
-                        ) : (
-                          <Badge variant="secondary">Pending Review</Badge>
-                        )}
+                        <div className="flex flex-col items-end gap-1">
+                          {assignment.score !== null && assignment.score !== undefined ? (
+                            <Badge variant="default" className="bg-accent text-accent-foreground">
+                              {assignment.score}/{assignment.max_score}
+                            </Badge>
+                          ) : (
+                            <Badge variant="secondary">Pending Review</Badge>
+                          )}
+                          {assignment.is_late && (
+                            <Badge variant="destructive" className="text-xs">
+                              Late
+                            </Badge>
+                          )}
+                        </div>
                       </div>
                     </CardHeader>
                     <CardContent>
-                      <div className="flex items-center gap-2 p-3 bg-muted rounded-lg mb-4">
-                        <FileText className="w-4 h-4 text-muted-foreground" />
-                        <span className="text-sm text-muted-foreground">
-                          Submitted on{" "}
-                          {new Date(submission?.submittedAt || "").toLocaleDateString()}
-                        </span>
-                      </div>
-                      {submission?.feedback && (
-                        <div className="p-3 bg-primary/5 border border-primary/20 rounded-lg">
-                          <p className="text-sm font-medium text-foreground mb-1">Feedback</p>
-                          <p className="text-sm text-muted-foreground">{submission.feedback}</p>
+                      <div className="flex flex-col gap-4">
+                        <div className="flex items-center gap-2 p-3 bg-muted rounded-lg">
+                          <Check className="w-4 h-4 text-green-600" />
+                          <span className="text-sm text-muted-foreground">
+                            Submitted on {formatDateTime(assignment.submitted_at || '')}
+                          </span>
                         </div>
-                      )}
+                        
+                        <div className="flex items-center gap-2">
+                          {assignment.file_path && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => downloadFile(assignment.file_path!)}
+                            >
+                              <Download className="w-4 h-4 mr-2" />
+                              Download Assignment
+                            </Button>
+                          )}
+                        </div>
+                      </div>
                     </CardContent>
                   </Card>
                 )

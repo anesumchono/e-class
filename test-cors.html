@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test CORS</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 20px;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 5px;
+        }
+        .success {
+            background: #d4edda;
+            color: #155724;
+        }
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+    </style>
+</head>
+<body>
+    <h1>CORS Test</h1>
+    <p>This tests if CORS is working between Next.js (port 3000) and PHP backend.</p>
+    
+    <button onclick="testCORS()">Test CORS</button>
+    <button onclick="testUploadEndpoint()">Test Upload Endpoint</button>
+    
+    <div id="result"></div>
+
+    <script>
+        async function testCORS() {
+            const resultDiv = document.getElementById('result');
+            resultDiv.innerHTML = 'Testing CORS...';
+            
+            try {
+                const response = await fetch('http://localhost/e-classroom/test-cors.php', {
+                    method: 'GET',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                const data = await response.json();
+                
+                resultDiv.className = 'result success';
+                resultDiv.innerHTML = `
+                    <h3>✓ CORS Test Passed!</h3>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                `;
+            } catch (error) {
+                resultDiv.className = 'result error';
+                resultDiv.innerHTML = `
+                    <h3>✗ CORS Test Failed</h3>
+                    <p>${error.message}</p>
+                `;
+            }
+        }
+
+        async function testUploadEndpoint() {
+            const resultDiv = document.getElementById('result');
+            resultDiv.innerHTML = 'Testing upload endpoint...';
+            
+            try {
+                // Test OPTIONS request (preflight)
+                const optionsResponse = await fetch('http://localhost/e-classroom/upload-file.php', {
+                    method: 'OPTIONS',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                console.log('OPTIONS response:', optionsResponse.status, optionsResponse.headers);
+                
+                resultDiv.className = 'result success';
+                resultDiv.innerHTML = `
+                    <h3>✓ Upload Endpoint Accessible!</h3>
+                    <p>OPTIONS request status: ${optionsResponse.status}</p>
+                    <p>CORS headers present: ${optionsResponse.headers.get('Access-Control-Allow-Origin') ? 'Yes' : 'No'}</p>
+                    <p>Allowed origin: ${optionsResponse.headers.get('Access-Control-Allow-Origin')}</p>
+                `;
+            } catch (error) {
+                resultDiv.className = 'result error';
+                resultDiv.innerHTML = `
+                    <h3>✗ Upload Endpoint Test Failed</h3>
+                    <p>${error.message}</p>
+                `;
+            }
+        }
+    </script>
+</body>
+</html>

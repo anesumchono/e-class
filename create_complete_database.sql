@@ -24,7 +24,7 @@ CREATE TABLE `users` (
   UNIQUE KEY `users_email_unique` (`email`),
   UNIQUE KEY `users_student_id_unique` (`student_id`),
   UNIQUE KEY `users_id_number_unique` (`id_number`),
-  UNIQUE KEY `ec_faculty_unique` (`ec_number`,`faculty`)
+  UNIQUE KEY `users_ec_number_unique` (`ec_number`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Create departments table
@@ -208,10 +208,12 @@ CREATE TABLE `personal_access_tokens` (
 -- Insert demo data
 INSERT INTO `users` (`id`, `student_id`, `id_number`, `ec_number`, `faculty`, `name`, `email`, `password`, `role`, `department`, `is_registered`, `created_at`, `updated_at`) VALUES
 (1, NULL, '63-123456A63', 'HOD001', 'Science', 'Dr. James Moyo', 'j.moyo@college.edu', '$2y$12$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'hod', 'Secondary Science Education', 1, NOW(), NOW()),
-(2, NULL, '63-234567B64', 'LEC001', 'Computer Science', 'Mr. Peter Ncube', 'peter.ncube@college.edu', '$2y$12$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'lecturer', 'Computer Science', 1, NOW(), NOW()),
-(3, NULL, '63-345678C65', 'LEC002', 'Biology', 'Mrs. Sarah Dube', 'sarah.dube@college.edu', '$2y$12$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'lecturer', 'Biology', 1, NOW(), NOW()),
+(2, NULL, '63-234567B64', 'LEC001', 'Science', 'Mr. Peter Ncube', 'peter.ncube@college.edu', '$2y$12$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'lecturer', 'Computer Science', 1, NOW(), NOW()),
+(3, NULL, '63-345678C65', 'LEC002', 'Science', 'Mrs. Sarah Dube', 'sarah.dube@college.edu', '$2y$12$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'lecturer', 'Biology', 1, NOW(), NOW()),
 (4, 'STU001', NULL, NULL, NULL, 'Student One', 'student1@student.edu', '$2y$12$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'student', 'Secondary Science Education', 1, NOW(), NOW()),
-(5, NULL, '63-456789D66', 'LIB001', 'Library', 'Ms. Ruth Banda', 'r.banda@college.edu', '$2y$12$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'librarian', NULL, 1, NOW(), NOW());
+(5, NULL, '63-456789D66', 'LIB001', 'Library', 'Ms. Ruth Banda', 'r.banda@college.edu', '$2y$12$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'librarian', NULL, 1, NOW(), NOW()),
+(6, NULL, '63-567890E67', 'LEC003', 'Arts', 'Mr. John Sibanda', 'john.sibanda@college.edu', '$2y$12$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'lecturer', 'English', 1, NOW(), NOW()),
+(7, NULL, '63-678901F68', 'HOD002', 'Arts', 'Dr. Mary Chikwanha', 'mary.chikwanha@college.edu', '$2y$12$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'hod', 'Arts Education', 1, NOW(), NOW());
 
 SELECT 'Database created successfully! All tables are ready.' AS Status;
 SELECT 'Demo accounts created. Password for all: password123' AS Info;

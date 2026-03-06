@@ -4,8 +4,9 @@ import { useAuth } from "@/lib/auth-context"
 import { mockClasses, mockEnrollments, mockAssignments, mockSubmissions, mockModules } from "@/lib/mock-data"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { QuickActions } from "@/components/quick-actions"
 import Link from "next/link"
-import { BookOpen, Users, ClipboardList, Upload, ArrowRight } from "lucide-react"
+import { BookOpen, Users, ClipboardList, Upload, ArrowRight, Plus, Library, PenTool } from "lucide-react"
 
 export default function LecturerDashboard() {
   const { user } = useAuth()
@@ -53,14 +54,14 @@ export default function LecturerDashboard() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Welcome, {user?.name}</h1>
-        <p className="text-muted-foreground">Lecturer Dashboard</p>
+        <h1 className="text-2xl font-bold text-foreground">Welcome back, {user?.name}! 👋</h1>
+        <p className="text-muted-foreground">Manage your classes and assignments</p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {stats.map((stat) => (
           <Link key={stat.label} href={stat.href}>
-            <Card className="hover:shadow-md transition-shadow cursor-pointer">
+            <Card className="hover:shadow-lg hover:scale-105 transition-all cursor-pointer border-2 hover:border-primary/50">
               <CardContent className="p-6">
                 <div className="flex items-center justify-between">
                   <div>
@@ -76,6 +77,36 @@ export default function LecturerDashboard() {
           </Link>
         ))}
       </div>
+
+      <QuickActions
+        actions={[
+          {
+            label: "Create Class",
+            description: "Start a new class",
+            href: "/dashboard/lecturer/classes",
+            icon: Plus,
+            variant: "default",
+          },
+          {
+            label: "New Assignment",
+            description: "Create assignment",
+            href: "/dashboard/lecturer/assignments",
+            icon: ClipboardList,
+          },
+          {
+            label: "Create Test",
+            description: "Add a new test",
+            href: "/dashboard/lecturer/tests",
+            icon: PenTool,
+          },
+          {
+            label: "Browse Library",
+            description: "Access resources",
+            href: "/dashboard/lecturer/library",
+            icon: Library,
+          },
+        ]}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card>

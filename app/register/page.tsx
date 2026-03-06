@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import Image from "next/image"
 import Link from "next/link"
 import { authAPI } from "@/lib/api"
+import { useAuth, getRoleDashboardPath } from "@/lib/auth-context"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -20,13 +21,15 @@ export default function RegisterPage() {
     intake: "",
     password: "",
     password_confirmation: "",
-    department: "Secondary Science Education",
+    department: "Primary",
+    subject: "", // For Secondary students only
   })
   const [error, setError] = useState("")
   const [success, setSuccess] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const [imageError, setImageError] = useState(false)
   const router = useRouter()
+  const { login } = useAuth()
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setFormData({
@@ -55,18 +58,37 @@ export default function RegisterPage() {
       return
     }
 
+    // Validate subject selection for Secondary students
+    if (formData.department === "Secondary" && !formData.subject) {
+      setError("Please select your subject for Secondary department")
+      setIsLoading(false)
+      return
+    }
+
     try {
       const response = await authAPI.register({
         ...formData,
         role: 'student',
       })
 
-      setSuccess("Registration successful! Redirecting to login...")
+      setSuccess("Registration successful! Logging you in...")
       
-      // Redirect to login after 2 seconds
-      setTimeout(() => {
-        router.push('/')
-      }, 2000)
+      // Auto-login with the registered credentials
+      const loginSuccess = await login(formData.student_id, formData.password, false)
+      
+      if (loginSuccess) {
+        // Get user data and redirect to dashboard
+        const userStr = localStorage.getItem('user')
+        if (userStr) {
+          const user = JSON.parse(userStr)
+          router.push(getRoleDashboardPath(user.role))
+        }
+      } else {
+        // If auto-login fails, redirect to login page
+        setTimeout(() => {
+          router.push('/')
+        }, 2000)
+      }
     } catch (err: any) {
       const errorMsg = err.response?.data?.message || "Registration failed. Please try again."
       setError(errorMsg)
@@ -102,8 +124,14 @@ export default function RegisterPage() {
       <div className="relative z-10 w-full max-w-2xl p-4">
         <div className="flex flex-col items-center mb-6">
           <div className="flex items-center gap-3 mb-2 bg-white/95 backdrop-blur-sm px-6 py-3 rounded-2xl shadow-2xl">
-            <div className="w-12 h-12 bg-gradient-to-br from-green-600 to-yellow-600 rounded-lg flex items-center justify-center shadow-lg">
-              <GraduationCap className="w-7 h-7 text-white" />
+            <div className="w-14 h-14 relative flex-shrink-0">
+              <Image
+                src="/mtc-logo.png"
+                alt="Masvingo Teachers College"
+                width={56}
+                height={56}
+                className="object-contain"
+              />
             </div>
             <div>
               <h1 className="text-2xl font-bold text-gray-900">Masvingo Teachers College</h1>
@@ -212,14 +240,38 @@ export default function RegisterPage() {
                   onChange={handleChange}
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <option value="Secondary Science Education">Secondary Science Education</option>
-                  <option value="Agriculture">Agriculture</option>
-                  <option value="Biology">Biology</option>
-                  <option value="Chemistry">Chemistry</option>
-                  <option value="Computer Science">Computer Science</option>
-                  <option value="Geography">Geography</option>
+                  <option value="Primary">Primary</option>
+                  <option value="Secondary">Secondary</option>
+                  <option value="Early Childhood Development">Early Childhood Development</option>
                 </select>
               </div>
+
+              {/* Subject dropdown - only show for Secondary students */}
+              {formData.department === "Secondary" && (
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="subject">Subject *</Label>
+                  <select
+                    id="subject"
+                    name="subject"
+                    value={formData.subject}
+                    onChange={handleChange}
+                    required
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <option value="">Select your subject</option>
+                    <option value="Agriculture">Agriculture</option>
+                    <option value="Biology">Biology</option>
+                    <option value="Chemistry">Chemistry</option>
+                    <option value="Computer Science">Computer Science</option>
+                    <option value="English">English</option>
+                    <option value="Geography">Geography</option>
+                    <option value="History">History</option>
+                    <option value="Mathematics">Mathematics</option>
+                    <option value="Physics">Physics</option>
+                    <option value="Religious Studies">Religious Studies</option>
+                  </select>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-2">

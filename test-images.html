@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test Images</title>
+    <style>
+        body {
+            font-family: Arial;
+            padding: 20px;
+            background: #f0f0f0;
+        }
+        .test-box {
+            background: white;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        img {
+            max-width: 100%;
+            height: auto;
+            border: 2px solid #ddd;
+            border-radius: 4px;
+        }
+        .bg-test {
+            width: 100%;
+            height: 300px;
+            background-size: cover;
+            background-position: center;
+            border: 2px solid #ddd;
+            border-radius: 4px;
+            margin: 10px 0;
+        }
+        .blurred {
+            filter: blur(8px);
+        }
+        .success {
+            color: green;
+            font-weight: bold;
+        }
+        .error {
+            color: red;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <h1>🖼️ Image Accessibility Test</h1>
+    <p>This page tests if your images are accessible from the public folder.</p>
+
+    <div class="test-box">
+        <h2>Test 1: mtc-gate.jpeg (Direct Image Tag)</h2>
+        <img src="/mtc-gate.jpeg" alt="MTC Gate" onload="showSuccess('test1')" onerror="showError('test1')">
+        <p id="test1"></p>
+    </div>
+
+    <div class="test-box">
+        <h2>Test 2: college-bg.jpg (Direct Image Tag)</h2>
+        <img src="/college-bg.jpg" alt="College BG" onload="showSuccess('test2')" onerror="showError('test2')">
+        <p id="test2"></p>
+    </div>
+
+    <div class="test-box">
+        <h2>Test 3: mtc-gate.jpeg (CSS Background)</h2>
+        <div class="bg-test" style="background-image: url(/mtc-gate.jpeg)"></div>
+        <p>If you see the image above, CSS background works!</p>
+    </div>
+
+    <div class="test-box">
+        <h2>Test 4: mtc-gate.jpeg (CSS Background with Blur)</h2>
+        <div class="bg-test blurred" style="background-image: url(/mtc-gate.jpeg)"></div>
+        <p>This is how it will look on the login page (blurred)</p>
+    </div>
+
+    <div class="test-box">
+        <h2>Test 5: Logo</h2>
+        <img src="/mtc-logo.png" alt="MTC Logo" width="100" onload="showSuccess('test5')" onerror="showError('test5')">
+        <p id="test5"></p>
+    </div>
+
+    <script>
+        function showSuccess(testId) {
+            document.getElementById(testId).innerHTML = '<span class="success">✅ Image loaded successfully!</span>';
+        }
+
+        function showError(testId) {
+            document.getElementById(testId).innerHTML = '<span class="error">❌ Image failed to load - check file path</span>';
+        }
+
+        // Test if running on correct port
+        if (window.location.port !== '3000') {
+            alert('⚠️ Warning: You should run this on localhost:3000 (Next.js dev server)');
+        }
+    </script>
+
+    <div class="test-box">
+        <h2>📋 Instructions</h2>
+        <ol>
+            <li>Make sure Next.js dev server is running (<code>npm run dev</code>)</li>
+            <li>Open this file at: <code>http://localhost:3000/test-images.html</code></li>
+            <li>Check which images load successfully</li>
+            <li>If images show ❌, the file path or name is wrong</li>
+            <li>If images show ✅, they're accessible and should work on login page</li>
+        </ol>
+    </div>
+</body>
+</html>
