@@ -16,7 +16,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Calendar, Upload, Check, FileText, Download, Clock, AlertTriangle } from "lucide-react"
+import { Calendar, Upload, Check, FileText, Download, Clock, AlertTriangle, Eye } from "lucide-react"
 
 interface Assignment {
   id: string
@@ -162,6 +162,13 @@ export default function StudentAssignmentsPage() {
     }
   }
 
+  const viewAssignmentPDF = (filePath: string, assignmentTitle: string) => {
+    // Open PDF in view-only mode (new tab with embedded viewer)
+    const pdfUrl = `http://localhost/e-classroom/${filePath}`
+    const viewerUrl = `http://localhost/e-classroom/view-pdf.php?file=${encodeURIComponent(filePath)}&title=${encodeURIComponent(assignmentTitle)}`
+    window.open(viewerUrl, '_blank')
+  }
+
   const downloadFile = (filePath: string) => {
     window.open(`http://localhost/e-classroom/api/index.php?action=download-file&file=${filePath}`, '_blank')
   }
@@ -276,10 +283,10 @@ export default function StudentAssignmentsPage() {
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => downloadFile(assignment.file_path!)}
+                              onClick={() => viewAssignmentPDF(assignment.file_path!, assignment.title)}
                             >
-                              <Download className="w-4 h-4 mr-2" />
-                              Download
+                              <Eye className="w-4 h-4 mr-2" />
+                              View Assignment
                             </Button>
                           )}
                           

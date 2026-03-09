@@ -23,7 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Plus, Download, Users, Clock, FileText } from "lucide-react"
+import { Plus, Download, Users, Clock, FileText, AlertCircle } from "lucide-react"
 
 interface Assignment {
   id: string
@@ -142,7 +142,14 @@ export default function LecturerAssignmentsPage() {
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
-      setSelectedFile(e.target.files[0])
+      const file = e.target.files[0]
+      // Validate PDF only
+      if (file.type !== 'application/pdf') {
+        alert('Only PDF files are allowed for assignments')
+        e.target.value = ''
+        return
+      }
+      setSelectedFile(file)
     }
   }
 
@@ -198,6 +205,19 @@ export default function LecturerAssignmentsPage() {
                 Create an assignment for your students with optional file attachment.
               </DialogDescription>
             </DialogHeader>
+            
+            {/* PDF Warning Alert */}
+            <div className="flex items-start gap-3 p-4 bg-amber-50 border border-amber-200 rounded-lg">
+              <AlertCircle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+              <div className="flex-1">
+                <p className="font-medium text-amber-900 mb-1">PDF Files Only</p>
+                <p className="text-sm text-amber-800">
+                  Assignment files must be in PDF format. Students will view them in read-only mode and cannot download them. 
+                  This protects your materials from unauthorized distribution.
+                </p>
+              </div>
+            </div>
+            
             <div className="flex flex-col gap-4 mt-4">
               <div className="flex flex-col gap-2">
                 <Label>Class <span className="text-destructive">*</span></Label>
@@ -264,17 +284,20 @@ export default function LecturerAssignmentsPage() {
               </div>
               
               <div className="flex flex-col gap-2">
-                <Label>Assignment File (Optional)</Label>
+                <Label>Assignment File (PDF Only)</Label>
                 <Input
                   type="file"
                   onChange={handleFileChange}
-                  accept=".pdf,.doc,.docx,.txt"
+                  accept=".pdf"
                 />
                 {selectedFile && (
                   <p className="text-sm text-muted-foreground">
                     Selected: {selectedFile.name}
                   </p>
                 )}
+                <p className="text-xs text-muted-foreground">
+                  Only PDF files are accepted. Students will view in read-only mode.
+                </p>
               </div>
               
               <Button onClick={handleCreateAssignment} disabled={submitting}>
@@ -283,6 +306,17 @@ export default function LecturerAssignmentsPage() {
             </div>
           </DialogContent>
         </Dialog>
+      </div>
+
+      {/* Info Banner */}
+      <div className="flex items-start gap-3 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+        <AlertCircle className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
+        <div className="flex-1">
+          <p className="font-medium text-blue-900 mb-1">Assignment File Requirements</p>
+          <p className="text-sm text-blue-800">
+            When attaching files to assignments, only PDF format is accepted. Students will be able to view these files in read-only mode but cannot download them, protecting your materials from unauthorized distribution.
+          </p>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

@@ -1,7 +1,7 @@
 "use client"
 
+import { useState, useEffect } from "react"
 import { useAuth } from "@/lib/auth-context"
-import { mockClasses, mockEnrollments, mockAssignments, mockSubmissions, mockNotes, mockTests } from "@/lib/mock-data"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -11,24 +11,46 @@ import { BookOpen, ClipboardList, FileText, PenTool, ArrowRight, Calendar, Libra
 
 export default function StudentDashboard() {
   const { user } = useAuth()
+  const [classes, setClasses] = useState<any[]>([])
+  const [assignments, setAssignments] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
   
-  const myEnrollments = mockEnrollments.filter((e) => e.studentId === user?.id)
-  const myClassIds = myEnrollments.map((e) => e.classId)
-  const myClasses = mockClasses.filter((c) => myClassIds.includes(c.id))
+  useEffect(() => {
+    if (user?.id) {
+      fetchClasses()
+      fetchAssignments()
+    }
+  }, [user])
   
-  const myAssignments = mockAssignments.filter((a) => myClassIds.includes(a.classId))
-  const mySubmissions = mockSubmissions.filter((s) => s.studentId === user?.id)
-  const pendingAssignments = myAssignments.filter(
-    (a) => !mySubmissions.some((s) => s.assignmentId === a.id)
-  )
-  
-  const myNotes = mockNotes.filter((n) => myClassIds.includes(n.classId))
-  const myTests = mockTests.filter((t) => myClassIds.includes(t.classId))
+  const fetchClasses = async () => {
+    try {
+      const response = await fetch(`http://localhost/e-classroom/api/index.php?action=classes&student_id=${user?.id}`)
+      const data = await response.json()
+      setClasses(data.data || [])
+    } catch (error) {
+      console.error('Error fetching classes:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const fetchAssignments = async () => {
+    try {
+      const response = await fetch(`http://localhost/e-classroom/api/index.php?action=assignments&student_id=${user?.id}`)
+      const data = await response.json()
+      setAssignments(data.data || [])
+    } catch (error) {
+      console.error('Error fetching assignments:', error)
+    }
+  }
+
+  const pendingAssignments = assignments.filter(a => !a.submission_id)
+  const myClasses = classes
 
   const stats = [
     {
       label: "Enrolled Classes",
-      value: myClasses.length,
+      value: classes.length,
       icon: BookOpen,
       color: "bg-primary/10 text-primary",
       href: "/dashboard/student/classes",
@@ -42,14 +64,14 @@ export default function StudentDashboard() {
     },
     {
       label: "Available Notes",
-      value: myNotes.length,
+      value: 0,
       icon: FileText,
       color: "bg-primary/10 text-primary",
       href: "/dashboard/student/notes",
     },
     {
       label: "Upcoming Tests",
-      value: myTests.filter((t) => new Date(t.startTime) > new Date()).length,
+      value: 0,
       icon: PenTool,
       color: "bg-accent/10 text-accent",
       href: "/dashboard/student/tests",
@@ -133,8 +155,7 @@ export default function StudentDashboard() {
             ) : (
               <div className="flex flex-col gap-3">
                 {pendingAssignments.slice(0, 3).map((assignment) => {
-                  const cls = myClasses.find((c) => c.id === assignment.classId)
-                  const isOverdue = new Date(assignment.dueDate) < new Date()
+                  const isOverdue = new Date(assignment.due_date) < new Date()
                   return (
                     <div
                       key={assignment.id}
@@ -142,12 +163,12 @@ export default function StudentDashboard() {
                     >
                       <div>
                         <p className="font-medium text-foreground">{assignment.title}</p>
-                        <p className="text-sm text-muted-foreground">{cls?.name}</p>
+                        <p className="text-sm text-muted-foreground">{assignment.class_name}</p>
                       </div>
                       <div className="flex items-center gap-2">
                         <div className="flex items-center gap-1 text-xs text-muted-foreground">
                           <Calendar className="w-3 h-3" />
-                          {new Date(assignment.dueDate).toLocaleDateString()}
+                          {new Date(assignment.due_date).toLocaleDateString()}
                         </div>
                         {isOverdue && (
                           <Badge variant="destructive" className="text-xs">
@@ -184,7 +205,6 @@ export default function StudentDashboard() {
             ) : (
               <div className="flex flex-col gap-3">
                 {myClasses.slice(0, 3).map((cls) => {
-                  const notesCount = mockNotes.filter((n) => n.classId === cls.id).length
                   return (
                     <div
                       key={cls.id}
@@ -192,10 +212,10 @@ export default function StudentDashboard() {
                     >
                       <div>
                         <p className="font-medium text-foreground">{cls.name}</p>
-                        <p className="text-sm text-muted-foreground">Code: {cls.code}</p>
+                        <p className="text-sm text-muted-foreground">Code: {cls.class_code}</p>
                       </div>
                       <span className="text-xs bg-primary/10 text-primary px-2 py-1 rounded">
-                        {notesCount} notes
+                        {cls.module_name}
                       </span>
                     </div>
                   )

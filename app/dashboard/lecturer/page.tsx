@@ -1,7 +1,7 @@
 "use client"
 
+import { useState, useEffect } from "react"
 import { useAuth } from "@/lib/auth-context"
-import { mockClasses, mockEnrollments, mockAssignments, mockSubmissions, mockModules } from "@/lib/mock-data"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { QuickActions } from "@/components/quick-actions"
@@ -10,20 +10,33 @@ import { BookOpen, Users, ClipboardList, Upload, ArrowRight, Plus, Library, PenT
 
 export default function LecturerDashboard() {
   const { user } = useAuth()
+  const [classes, setClasses] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
   
-  const myClasses = mockClasses.filter((c) => c.lecturerId === user?.id)
-  const myClassIds = myClasses.map((c) => c.id)
+  useEffect(() => {
+    if (user?.id) {
+      fetchClasses()
+    }
+  }, [user])
   
-  const totalStudents = mockEnrollments.filter((e) => myClassIds.includes(e.classId)).length
-  const myAssignments = mockAssignments.filter((a) => myClassIds.includes(a.classId))
-  const pendingSubmissions = mockSubmissions.filter(
-    (s) => myAssignments.some((a) => a.id === s.assignmentId) && !s.grade
-  ).length
+  const fetchClasses = async () => {
+    try {
+      const response = await fetch(`http://localhost/e-classroom/api/index.php?action=classes&lecturer_id=${user?.id}`)
+      const data = await response.json()
+      setClasses(data.data || [])
+    } catch (error) {
+      console.error('Error fetching classes:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+  
+  const totalStudents = classes.reduce((sum, cls) => sum + (parseInt(cls.student_count) || 0), 0)
 
   const stats = [
     {
       label: "My Classes",
-      value: myClasses.length,
+      value: classes.length,
       icon: BookOpen,
       color: "bg-primary/10 text-primary",
       href: "/dashboard/lecturer/classes",
@@ -37,14 +50,14 @@ export default function LecturerDashboard() {
     },
     {
       label: "Assignments",
-      value: myAssignments.length,
+      value: 0,
       icon: ClipboardList,
       color: "bg-primary/10 text-primary",
       href: "/dashboard/lecturer/assignments",
     },
     {
       label: "Pending Reviews",
-      value: pendingSubmissions,
+      value: 0,
       icon: Upload,
       color: "bg-accent/10 text-accent",
       href: "/dashboard/lecturer/submissions",
@@ -123,32 +136,28 @@ export default function LecturerDashboard() {
             </Button>
           </CardHeader>
           <CardContent>
-            {myClasses.length === 0 ? (
+            {loading ? (
+              <p className="text-muted-foreground text-sm">Loading...</p>
+            ) : classes.length === 0 ? (
               <p className="text-muted-foreground text-sm">No classes created yet.</p>
             ) : (
               <div className="flex flex-col gap-3">
-                {myClasses.slice(0, 3).map((cls) => {
-                  const module = mockModules.find((m) => m.id === cls.moduleId)
-                  const studentCount = mockEnrollments.filter(
-                    (e) => e.classId === cls.id
-                  ).length
-                  return (
-                    <div
-                      key={cls.id}
-                      className="flex items-center justify-between p-3 bg-muted rounded-lg"
-                    >
-                      <div>
-                        <p className="font-medium text-foreground">{cls.name}</p>
-                        <p className="text-sm text-muted-foreground">
-                          {module?.name} - Code: {cls.code}
-                        </p>
-                      </div>
-                      <span className="text-xs bg-primary/10 text-primary px-2 py-1 rounded">
-                        {studentCount} students
-                      </span>
+                {classes.slice(0, 3).map((cls) => (
+                  <div
+                    key={cls.id}
+                    className="flex items-center justify-between p-3 bg-muted rounded-lg"
+                  >
+                    <div>
+                      <p className="font-medium text-foreground">{cls.name}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {cls.module_name} - Code: {cls.class_code}
+                      </p>
                     </div>
-                  )
-                })}
+                    <span className="text-xs bg-primary/10 text-primary px-2 py-1 rounded">
+                      {cls.student_count || 0} students
+                    </span>
+                  </div>
+                ))}
               </div>
             )}
           </CardContent>
@@ -168,34 +177,7 @@ export default function LecturerDashboard() {
             </Button>
           </CardHeader>
           <CardContent>
-            {myAssignments.length === 0 ? (
-              <p className="text-muted-foreground text-sm">No assignments created yet.</p>
-            ) : (
-              <div className="flex flex-col gap-3">
-                {myAssignments.slice(0, 3).map((assignment) => {
-                  const cls = mockClasses.find((c) => c.id === assignment.classId)
-                  const submissionCount = mockSubmissions.filter(
-                    (s) => s.assignmentId === assignment.id
-                  ).length
-                  return (
-                    <div
-                      key={assignment.id}
-                      className="flex items-center justify-between p-3 bg-muted rounded-lg"
-                    >
-                      <div>
-                        <p className="font-medium text-foreground">{assignment.title}</p>
-                        <p className="text-sm text-muted-foreground">
-                          {cls?.name} - Due: {new Date(assignment.dueDate).toLocaleDateString()}
-                        </p>
-                      </div>
-                      <span className="text-xs bg-accent/10 text-accent px-2 py-1 rounded">
-                        {submissionCount} submissions
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
+            <p className="text-muted-foreground text-sm">No assignments created yet.</p>
           </CardContent>
         </Card>
       </div>

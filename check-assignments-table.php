@@ -1,31 +1,37 @@
 <?php
+// Check assignments table structure
 $pdo = new PDO('mysql:host=127.0.0.1;dbname=e_classroom_db', 'root', '');
+$pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
-echo "=== Check if assignments table exists ===\n";
-$stmt = $pdo->query("SHOW TABLES LIKE 'assignments'");
-if ($stmt->rowCount() > 0) {
-    echo "Assignments table exists\n";
-    
-    echo "\n=== Assignments Table Structure ===\n";
-    $stmt = $pdo->query('DESCRIBE assignments');
-    while ($column = $stmt->fetch(PDO::FETCH_ASSOC)) {
-        echo "{$column['Field']} - {$column['Type']} - {$column['Null']} - {$column['Key']}\n";
-    }
-} else {
-    echo "Assignments table does NOT exist\n";
-}
+echo "<h2>Assignments Table Structure</h2>";
 
-echo "\n=== Check if assignment_submissions table exists ===\n";
-$stmt = $pdo->query("SHOW TABLES LIKE 'assignment_submissions'");
-if ($stmt->rowCount() > 0) {
-    echo "Assignment_submissions table exists\n";
-    
-    echo "\n=== Assignment_submissions Table Structure ===\n";
-    $stmt = $pdo->query('DESCRIBE assignment_submissions');
-    while ($column = $stmt->fetch(PDO::FETCH_ASSOC)) {
-        echo "{$column['Field']} - {$column['Type']} - {$column['Null']} - {$column['Key']}\n";
-    }
-} else {
-    echo "Assignment_submissions table does NOT exist\n";
+$stmt = $pdo->query("DESCRIBE assignments");
+echo "<table border='1' cellpadding='5'>";
+echo "<tr><th>Field</th><th>Type</th><th>Null</th><th>Key</th><th>Default</th></tr>";
+while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+    echo "<tr>";
+    echo "<td>{$row['Field']}</td>";
+    echo "<td>{$row['Type']}</td>";
+    echo "<td>{$row['Null']}</td>";
+    echo "<td>{$row['Key']}</td>";
+    echo "<td>{$row['Default']}</td>";
+    echo "</tr>";
 }
+echo "</table>";
+
+echo "<h2>Assignment Submissions Table Structure</h2>";
+
+$stmt = $pdo->query("DESCRIBE assignment_submissions");
+echo "<table border='1' cellpadding='5'>";
+echo "<tr><th>Field</th><th>Type</th><th>Null</th><th>Key</th><th>Default</th></tr>";
+while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+    echo "<tr>";
+    echo "<td>{$row['Field']}</td>";
+    echo "<td>{$row['Type']}</td>";
+    echo "<td>{$row['Null']}</td>";
+    echo "<td>{$row['Key']}</td>";
+    echo "<td>{$row['Default']}</td>";
+    echo "</tr>";
+}
+echo "</table>";
 ?>

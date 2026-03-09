@@ -2,11 +2,21 @@
 // Simple API Router for E-Classroom
 // This file handles API requests without Laravel
 
+// Disable all caching
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Cache-Control: post-check=0, pre-check=0', false);
+header('Pragma: no-cache');
+
 header('Access-Control-Allow-Origin: http://localhost:3000');
 header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Authorization, Accept');
 header('Access-Control-Allow-Credentials: true');
 header('Content-Type: application/json');
+
+// Clear OPcache for this file
+if (function_exists('opcache_invalidate')) {
+    opcache_invalidate(__FILE__, true);
+}
 
 // Handle preflight requests
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
@@ -35,8 +45,13 @@ $method = $_SERVER['REQUEST_METHOD'];
 // Get request body
 $input = json_decode(file_get_contents('php://input'), true);
 
-// Get action from input or query string
-$action = $input['action'] ?? $_GET['action'] ?? '';
+// Get action from input, POST, or query string (FormData sends via POST)
+$action = $input['action'] ?? $_POST['action'] ?? $_GET['action'] ?? '';
+
+// Merge POST data with input for FormData requests
+if (!empty($_POST)) {
+    $input = array_merge($input ?? [], $_POST);
+}
 
 // Route handling based on action
 switch ($action) {
@@ -686,9 +701,9 @@ function handleGetAssignments($pdo) {
             $stmt = $pdo->prepare("
                 SELECT a.*, c.name as class_name, m.name as module_name, u.name as lecturer_name
                 FROM assignments a
-                JOIN classes c ON a.class_id = c.id
-                JOIN modules m ON c.module_id = m.id
-                JOIN users u ON a.lecturer_id = u.id
+                INNER JOIN classes c ON a.class_id = c.id
+                LEFT JOIN modules m ON c.module_id = m.id
+                LEFT JOIN users u ON a.lecturer_id = u.id
                 WHERE a.class_id = ? AND a.is_active = 1
                 ORDER BY a.due_date ASC
             ");
@@ -698,8 +713,8 @@ function handleGetAssignments($pdo) {
             $stmt = $pdo->prepare("
                 SELECT a.*, c.name as class_name, m.name as module_name
                 FROM assignments a
-                JOIN classes c ON a.class_id = c.id
-                JOIN modules m ON c.module_id = m.id
+                INNER JOIN classes c ON a.class_id = c.id
+                LEFT JOIN modules m ON c.module_id = m.id
                 WHERE a.lecturer_id = ? AND a.is_active = 1
                 ORDER BY a.due_date ASC
             ");
@@ -710,10 +725,10 @@ function handleGetAssignments($pdo) {
                 SELECT a.*, c.name as class_name, m.name as module_name, u.name as lecturer_name,
                        s.id as submission_id, s.submitted_at, s.score, s.is_late
                 FROM assignments a
-                JOIN classes c ON a.class_id = c.id
-                JOIN modules m ON c.module_id = m.id
-                JOIN users u ON a.lecturer_id = u.id
-                JOIN class_enrollments e ON c.id = e.class_id
+                INNER JOIN classes c ON a.class_id = c.id
+                LEFT JOIN modules m ON c.module_id = m.id
+                LEFT JOIN users u ON a.lecturer_id = u.id
+                INNER JOIN class_enrollments e ON c.id = e.class_id
                 LEFT JOIN assignment_submissions s ON a.id = s.assignment_id AND s.student_id = ?
                 WHERE e.student_id = ? AND a.is_active = 1
                 ORDER BY a.due_date ASC
@@ -724,9 +739,9 @@ function handleGetAssignments($pdo) {
             $stmt = $pdo->query("
                 SELECT a.*, c.name as class_name, m.name as module_name, u.name as lecturer_name
                 FROM assignments a
-                JOIN classes c ON a.class_id = c.id
-                JOIN modules m ON c.module_id = m.id
-                JOIN users u ON a.lecturer_id = u.id
+                INNER JOIN classes c ON a.class_id = c.id
+                LEFT JOIN modules m ON c.module_id = m.id
+                LEFT JOIN users u ON a.lecturer_id = u.id
                 WHERE a.is_active = 1
                 ORDER BY a.due_date ASC
             ");
@@ -756,14 +771,38 @@ function handleCreateAssignment($pdo, $input) {
             exit;
         }
 
-        // Handle file upload if present
+        // Handle file upload if present - PDF ONLY for assignments
         $filePath = null;
         if (isset($_FILES['assignment_file']) && $_FILES['assignment_file']['error'] === UPLOAD_ERR_OK) {
-            $uploadDir = 'C:/xampp/htdocs/e-classroom/uploads/assignments/';
-            $fileName = time() . '_' . $_FILES['assignment_file']['name'];
-            $filePath = $uploadDir . $fileName;
+            $file = $_FILES['assignment_file'];
             
-            if (!move_uploaded_file($_FILES['assignment_file']['tmp_name'], $filePath)) {
+            // Validate PDF only
+            $extension = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+            $mimeType = mime_content_type($file['tmp_name']);
+            
+            if ($extension !== 'pdf' || $mimeType !== 'application/pdf') {
+                http_response_code(422);
+                echo json_encode(['message' => 'Only PDF files are allowed for assignments']);
+                exit;
+            }
+            
+            // Check file size (max 50MB)
+            $maxSize = 50 * 1024 * 1024;
+            if ($file['size'] > $maxSize) {
+                http_response_code(422);
+                echo json_encode(['message' => 'File too large. Maximum size is 50MB']);
+                exit;
+            }
+            
+            $uploadDir = 'C:/xampp/htdocs/e-classroom/uploads/assignments/';
+            if (!is_dir($uploadDir)) {
+                mkdir($uploadDir, 0755, true);
+            }
+            
+            $fileName = time() . '_' . preg_replace('/[^a-zA-Z0-9_-]/', '_', pathinfo($file['name'], PATHINFO_FILENAME)) . '.pdf';
+            $fullPath = $uploadDir . $fileName;
+            
+            if (!move_uploaded_file($file['tmp_name'], $fullPath)) {
                 http_response_code(500);
                 echo json_encode(['message' => 'Failed to upload file']);
                 exit;
@@ -814,14 +853,39 @@ function handleSubmitAssignment($pdo, $input) {
         // Check if submission is late
         $isLate = new DateTime() > new DateTime($assignment['due_date']);
 
-        // Handle file upload
+        // Handle file upload - Multiple formats allowed for submissions
         $filePath = null;
         if (isset($_FILES['submission_file']) && $_FILES['submission_file']['error'] === UPLOAD_ERR_OK) {
+            $file = $_FILES['submission_file'];
+            
+            // Validate file type - accept multiple formats
+            $extension = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+            $allowedExtensions = ['pdf', 'doc', 'docx', 'txt', 'jpg', 'jpeg', 'png', 'zip'];
+            
+            if (!in_array($extension, $allowedExtensions)) {
+                http_response_code(422);
+                echo json_encode(['message' => 'Invalid file type. Allowed: PDF, DOC, DOCX, TXT, JPG, PNG, ZIP']);
+                exit;
+            }
+            
+            // Check file size (max 50MB)
+            $maxSize = 50 * 1024 * 1024;
+            if ($file['size'] > $maxSize) {
+                http_response_code(422);
+                echo json_encode(['message' => 'File too large. Maximum size is 50MB']);
+                exit;
+            }
+            
             $uploadDir = 'C:/xampp/htdocs/e-classroom/uploads/submissions/';
-            $fileName = $assignmentId . '_' . $studentId . '_' . time() . '_' . $_FILES['submission_file']['name'];
+            if (!is_dir($uploadDir)) {
+                mkdir($uploadDir, 0755, true);
+            }
+            
+            $safeName = preg_replace('/[^a-zA-Z0-9_-]/', '_', pathinfo($file['name'], PATHINFO_FILENAME));
+            $fileName = $assignmentId . '_' . $studentId . '_' . time() . '_' . $safeName . '.' . $extension;
             $fullPath = $uploadDir . $fileName;
             
-            if (!move_uploaded_file($_FILES['submission_file']['tmp_name'], $fullPath)) {
+            if (!move_uploaded_file($file['tmp_name'], $fullPath)) {
                 http_response_code(500);
                 echo json_encode(['message' => 'Failed to upload submission']);
                 exit;
