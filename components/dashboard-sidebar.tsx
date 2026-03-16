@@ -136,6 +136,12 @@ export function DashboardSidebar() {
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium truncate text-gray-900">{user.name}</p>
             <p className="text-xs text-gray-500 truncate">{user.ecNumber}</p>
+            {user.faculty && (
+              <p className="text-xs text-blue-600 truncate">{user.faculty}{user.department ? ` · ${user.department}` : ''}</p>
+            )}
+            {(user as any).subject && (
+              <p className="text-xs text-green-600 truncate">{(user as any).subject}</p>
+            )}
           </div>
         </div>
         <div className="flex gap-2">

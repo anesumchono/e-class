@@ -23,6 +23,7 @@ export default function StaffRegisterPage() {
     password_confirmation: "",
     role: "lecturer",
     department: "",
+    subject: "",
   })
   const [error, setError] = useState("")
   const [success, setSuccess] = useState("")
@@ -31,11 +32,32 @@ export default function StaffRegisterPage() {
   const router = useRouter()
   const { login } = useAuth()
 
+  // Faculty and department structure
+  const facultyDepartments: Record<string, string[]> = {
+    "Secondary": ["Sciences"],
+    "Primary": ["Sciences", "Languages", "Humanities"],
+    "ECD": ["ECD"],
+  }
+
+  // Secondary subjects (same as student registration)
+  const secondarySubjects = [
+    "Agriculture", "Biology", "Chemistry", "Computer Science",
+    "English", "Geography", "History", "Mathematics",
+    "Physics", "Religious Studies"
+  ]
+
+  const availableDepartments = formData.faculty ? (facultyDepartments[formData.faculty] || []) : []
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
-    })
+    const { name, value } = e.target
+    // Reset department and subject when faculty changes
+    if (name === 'faculty') {
+      setFormData({ ...formData, faculty: value, department: "", subject: "" })
+    } else if (name === 'department') {
+      setFormData({ ...formData, department: value, subject: "" })
+    } else {
+      setFormData({ ...formData, [name]: value })
+    }
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -207,31 +229,74 @@ export default function StaffRegisterPage() {
                 <>
                   <div className="flex flex-col gap-2">
                     <Label htmlFor="faculty">Faculty *</Label>
-                    <Input
+                    <select
                       id="faculty"
                       name="faculty"
-                      type="text"
-                      placeholder="e.g., Science, Arts, Commerce"
                       value={formData.faculty}
                       onChange={handleChange}
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                       required={formData.role !== 'librarian'}
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      Enter your faculty name (case insensitive)
-                    </p>
+                    >
+                      <option value="">Select Faculty</option>
+                      <option value="Secondary">Secondary</option>
+                      <option value="Primary">Primary</option>
+                      <option value="ECD">ECD</option>
+                    </select>
                   </div>
 
                   <div className="flex flex-col gap-2">
-                    <Label htmlFor="department">Department (Optional)</Label>
-                    <Input
+                    <Label htmlFor="department">
+                      Department {formData.role === 'hod' ? '*' : '(Optional)'}
+                    </Label>
+                    <select
                       id="department"
                       name="department"
-                      type="text"
-                      placeholder="e.g., Computer Science"
                       value={formData.department}
                       onChange={handleChange}
-                    />
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50"
+                      required={formData.role === 'hod'}
+                      disabled={!formData.faculty}
+                    >
+                      <option value="">
+                        {formData.faculty ? 'Select Department' : 'Select Faculty first'}
+                      </option>
+                      {availableDepartments.map(dept => (
+                        <option key={dept} value={dept}>{dept}</option>
+                      ))}
+                    </select>
+                    {formData.faculty === 'ECD' && (
+                      <p className="text-xs text-muted-foreground">ECD has one department</p>
+                    )}
+                    {formData.faculty === 'Secondary' && (
+                      <p className="text-xs text-muted-foreground">Secondary has one HOD for Sciences</p>
+                    )}
+                    {formData.faculty === 'Primary' && (
+                      <p className="text-xs text-muted-foreground">Primary has 3 HODs: Sciences, Languages, Humanities</p>
+                    )}
                   </div>
+
+                  {/* Subject dropdown - only for Secondary faculty */}
+                  {formData.faculty === 'Secondary' && (
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="subject">Subject *</Label>
+                      <select
+                        id="subject"
+                        name="subject"
+                        value={formData.subject}
+                        onChange={handleChange}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                        required={formData.faculty === 'Secondary'}
+                      >
+                        <option value="">Select your subject</option>
+                        {secondarySubjects.map(subject => (
+                          <option key={subject} value={subject}>{subject}</option>
+                        ))}
+                      </select>
+                      <p className="text-xs text-muted-foreground">
+                        This links you to students registered in the same subject
+                      </p>
+                    </div>
+                  )}
                 </>
               )}
 

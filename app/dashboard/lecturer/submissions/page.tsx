@@ -1,13 +1,11 @@
 "use client"
 
-import { useState } from "react"
-import { useAuth } from "@/lib/auth-context"
-import { mockClasses, mockAssignments, mockSubmissions, mockUsers } from "@/lib/mock-data"
+import { useState, useEffect } from "react"
+import { useSearchParams } from "next/navigation"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
 import {
   Dialog,
@@ -17,99 +15,171 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import { Download, Check, Search } from "lucide-react"
-import type { AssignmentSubmission } from "@/lib/types"
+import { ArrowLeft, Download, User, Clock, FileText, Star } from "lucide-react"
+import Link from "next/link"
+
+interface Submission {
+  id: string
+  assignment_id: string
+  student_id: string
+  student_name: string
+  student_number: string
+  file_path: string
+  submitted_at: string
+  score?: number
+  grade?: number
+  feedback?: string
+  is_late: boolean
+}
+
+interface Assignment {
+  id: string
+  title: string
+  class_name: string
+  module_name: string
+  max_score: number
+  due_date: string
+}
 
 export default function LecturerSubmissionsPage() {
-  const { user } = useAuth()
-  const [submissions, setSubmissions] = useState<AssignmentSubmission[]>(mockSubmissions)
-  const [selectedAssignment, setSelectedAssignment] = useState<string>("all")
-  const [searchQuery, setSearchQuery] = useState("")
-  const [gradingSubmission, setGradingSubmission] = useState<AssignmentSubmission | null>(null)
-  const [gradeValue, setGradeValue] = useState("")
-  const [feedbackValue, setFeedbackValue] = useState("")
-
-  const myClasses = mockClasses.filter((c) => c.lecturerId === user?.id)
-  const myClassIds = myClasses.map((c) => c.id)
-  const myAssignments = mockAssignments.filter((a) => myClassIds.includes(a.classId))
-  const myAssignmentIds = myAssignments.map((a) => a.id)
+  const searchParams = useSearchParams()
+  const assignmentId = searchParams.get('assignment_id')
   
-  const filteredSubmissions = submissions.filter((s) => {
-    const inMyAssignments = myAssignmentIds.includes(s.assignmentId)
-    const matchesAssignment = selectedAssignment === "all" || s.assignmentId === selectedAssignment
-    const student = mockUsers.find((u) => u.id === s.studentId)
-    const matchesSearch =
-      !searchQuery ||
-      student?.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      student?.ecNumber.toLowerCase().includes(searchQuery.toLowerCase())
-    return inMyAssignments && matchesAssignment && matchesSearch
-  })
+  const [assignment, setAssignment] = useState<Assignment | null>(null)
+  const [submissions, setSubmissions] = useState<Submission[]>([])
+  const [loading, setLoading] = useState(true)
+  const [gradingSubmission, setGradingSubmission] = useState<string | null>(null)
+  const [score, setScore] = useState("")
+  const [feedback, setFeedback] = useState("")
+  const [submitting, setSubmitting] = useState(false)
 
-  const handleGradeSubmission = () => {
-    if (!gradingSubmission || !gradeValue) return
+  useEffect(() => {
+    if (assignmentId) {
+      fetchData()
+    }
+  }, [assignmentId])
+
+  const fetchData = async () => {
+    if (!assignmentId) return
     
-    setSubmissions((prev) =>
-      prev.map((s) =>
-        s.id === gradingSubmission.id
-          ? { ...s, grade: parseInt(gradeValue), feedback: feedbackValue }
-          : s
-      )
-    )
-    setGradingSubmission(null)
-    setGradeValue("")
-    setFeedbackValue("")
+    try {
+      setLoading(true)
+      
+      // Fetch assignment details
+      const assignmentRes = await fetch(`http://localhost/e-classroom/api/index.php?action=assignments&assignment_id=${assignmentId}`)
+      const assignmentData = await assignmentRes.json()
+      
+      // Fetch submissions
+      const submissionsRes = await fetch(`http://localhost/e-classroom/api/index.php?action=submissions&assignment_id=${assignmentId}`)
+      const submissionsData = await submissionsRes.json()
+      
+      if (assignmentData.data && assignmentData.data.length > 0) {
+        setAssignment(assignmentData.data[0])
+      }
+      setSubmissions(submissionsData.data || [])
+    } catch (err) {
+      console.error('Error fetching data:', err)
+    } finally {
+      setLoading(false)
+    }
   }
 
-  const openGradingDialog = (submission: AssignmentSubmission) => {
-    setGradingSubmission(submission)
-    setGradeValue(submission.grade?.toString() || "")
-    setFeedbackValue(submission.feedback || "")
+  const handleGradeSubmission = async (submissionId: string) => {
+    if (!score) {
+      alert('Please enter a score')
+      return
+    }
+
+    try {
+      setSubmitting(true)
+      
+      const response = await fetch('http://localhost/e-classroom/api/index.php', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          action: 'grade-submission',
+          submission_id: submissionId,
+          score: parseInt(score),
+          feedback: feedback
+        })
+      })
+
+      const data = await response.json()
+      
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to grade submission')
+      }
+
+      // Reset form and refresh submissions
+      setScore("")
+      setFeedback("")
+      setGradingSubmission(null)
+      await fetchData()
+      
+    } catch (err: any) {
+      alert(err.message || 'Failed to grade submission')
+    } finally {
+      setSubmitting(false)
+    }
   }
+
+  const downloadFile = (filePath: string) => {
+    window.open(`http://localhost/e-classroom/api/index.php?action=download-file&file=${filePath}`, '_blank')
+  }
+
+  const formatDateTime = (dateTime: string) => {
+    return new Date(dateTime).toLocaleString()
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <p className="text-muted-foreground">Loading submissions...</p>
+      </div>
+    )
+  }
+
+  if (!assignment) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[400px] gap-4">
+        <p className="text-muted-foreground">Assignment not found</p>
+        <Link href="/dashboard/lecturer/assignments">
+          <Button variant="outline">
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Back to Assignments
+          </Button>
+        </Link>
+      </div>
+    )
+  }
+
+  const gradedSubmissions = submissions.filter(s => s.score !== null && s.score !== undefined)
+  const pendingSubmissions = submissions.filter(s => s.score === null || s.score === undefined)
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">Submissions</h1>
-        <p className="text-muted-foreground">Review and grade student submissions</p>
-      </div>
-
-      <div className="flex flex-col sm:flex-row gap-4">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input
-            placeholder="Search by student name or EC number..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-10"
-          />
+      <div className="flex items-center gap-4">
+        <Link href="/dashboard/lecturer/assignments">
+          <Button variant="outline" size="sm">
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Back
+          </Button>
+        </Link>
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">{assignment.title}</h1>
+          <p className="text-muted-foreground">
+            {assignment.class_name} - {assignment.module_name} • Due: {formatDateTime(assignment.due_date)}
+          </p>
         </div>
-        <Select value={selectedAssignment} onValueChange={setSelectedAssignment}>
-          <SelectTrigger className="w-full sm:w-64">
-            <SelectValue placeholder="Filter by assignment" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Assignments</SelectItem>
-            {myAssignments.map((assignment) => (
-              <SelectItem key={assignment.id} value={assignment.id}>
-                {assignment.title}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Card>
           <CardContent className="p-4">
             <div className="text-center">
-              <p className="text-3xl font-bold text-foreground">{filteredSubmissions.length}</p>
+              <p className="text-3xl font-bold text-foreground">{submissions.length}</p>
               <p className="text-sm text-muted-foreground">Total Submissions</p>
             </div>
           </CardContent>
@@ -117,9 +187,15 @@ export default function LecturerSubmissionsPage() {
         <Card>
           <CardContent className="p-4">
             <div className="text-center">
-              <p className="text-3xl font-bold text-accent">
-                {filteredSubmissions.filter((s) => s.grade !== undefined).length}
-              </p>
+              <p className="text-3xl font-bold text-primary">{pendingSubmissions.length}</p>
+              <p className="text-sm text-muted-foreground">Pending Review</p>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="text-center">
+              <p className="text-3xl font-bold text-accent">{gradedSubmissions.length}</p>
               <p className="text-sm text-muted-foreground">Graded</p>
             </div>
           </CardContent>
@@ -127,115 +203,137 @@ export default function LecturerSubmissionsPage() {
         <Card>
           <CardContent className="p-4">
             <div className="text-center">
-              <p className="text-3xl font-bold text-primary">
-                {filteredSubmissions.filter((s) => s.grade === undefined).length}
+              <p className="text-3xl font-bold text-orange-600">
+                {submissions.filter(s => s.is_late).length}
               </p>
-              <p className="text-sm text-muted-foreground">Pending Review</p>
+              <p className="text-sm text-muted-foreground">Late Submissions</p>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      {filteredSubmissions.length === 0 ? (
+      {submissions.length === 0 ? (
         <Card>
           <CardContent className="p-12 text-center">
-            <p className="text-muted-foreground">No submissions found.</p>
+            <FileText className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
+            <p className="text-muted-foreground">No submissions yet.</p>
           </CardContent>
         </Card>
       ) : (
-        <Card>
-          <CardHeader>
-            <CardTitle>Submission List</CardTitle>
-            <CardDescription>Click on a submission to grade it</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex flex-col gap-3">
-              {filteredSubmissions.map((submission) => {
-                const assignment = myAssignments.find((a) => a.id === submission.assignmentId)
-                const student = mockUsers.find((u) => u.id === submission.studentId)
-                const cls = myClasses.find((c) => c.id === assignment?.classId)
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {submissions.map((submission) => {
+            const isGraded = submission.score !== null && submission.score !== undefined
 
-                return (
-                  <div
-                    key={submission.id}
-                    className="flex items-center justify-between p-4 bg-muted rounded-lg"
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center">
-                        <span className="text-sm font-medium text-primary">
-                          {student?.name.split(" ").map((n) => n[0]).join("")}
-                        </span>
-                      </div>
-                      <div>
-                        <p className="font-medium text-foreground">{student?.name}</p>
-                        <p className="text-sm text-muted-foreground">
-                          {assignment?.title} - {cls?.name}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          Submitted: {new Date(submission.submittedAt).toLocaleDateString()}
-                        </p>
-                      </div>
+            return (
+              <Card key={submission.id} className={submission.is_late ? "border-orange-200" : ""}>
+                <CardHeader className="pb-3">
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <CardTitle className="text-lg flex items-center gap-2">
+                        <User className="w-4 h-4" />
+                        {submission.student_name}
+                      </CardTitle>
+                      <CardDescription>
+                        Student ID: {submission.student_number}
+                      </CardDescription>
                     </div>
-                    <div className="flex items-center gap-3">
-                      {submission.grade !== undefined ? (
-                        <Badge variant="outline" className="bg-accent/10 text-accent border-accent/20">
-                          <Check className="w-3 h-3 mr-1" />
-                          {submission.grade}/{assignment?.totalMarks}
+                    <div className="flex flex-col items-end gap-1">
+                      {isGraded ? (
+                        <Badge variant="default" className="bg-accent text-accent-foreground">
+                          {submission.score}/{assignment.max_score}
                         </Badge>
                       ) : (
-                        <Badge variant="secondary">Pending</Badge>
+                        <Badge variant="secondary">Pending Review</Badge>
                       )}
-                      <Button variant="outline" size="sm">
-                        <Download className="w-4 h-4 mr-1" />
-                        Download
-                      </Button>
-                      <Dialog>
-                        <DialogTrigger asChild>
-                          <Button size="sm" onClick={() => openGradingDialog(submission)}>
-                            {submission.grade !== undefined ? "Edit Grade" : "Grade"}
-                          </Button>
-                        </DialogTrigger>
-                        <DialogContent>
-                          <DialogHeader>
-                            <DialogTitle>Grade Submission</DialogTitle>
-                            <DialogDescription>
-                              {student?.name} - {assignment?.title}
-                            </DialogDescription>
-                          </DialogHeader>
-                          <div className="flex flex-col gap-4 mt-4">
-                            <div className="flex flex-col gap-2">
-                              <Label>Grade (out of {assignment?.totalMarks})</Label>
-                              <Input
-                                type="number"
-                                max={assignment?.totalMarks}
-                                min={0}
-                                value={gradeValue}
-                                onChange={(e) => setGradeValue(e.target.value)}
-                                placeholder="Enter grade"
-                              />
-                            </div>
-                            <div className="flex flex-col gap-2">
-                              <Label>Feedback (Optional)</Label>
-                              <Textarea
-                                value={feedbackValue}
-                                onChange={(e) => setFeedbackValue(e.target.value)}
-                                placeholder="Provide feedback to the student"
-                                rows={4}
-                              />
-                            </div>
-                            <Button onClick={handleGradeSubmission} disabled={!gradeValue}>
-                              Save Grade
-                            </Button>
-                          </div>
-                        </DialogContent>
-                      </Dialog>
+                      {submission.is_late && (
+                        <Badge variant="destructive" className="text-xs">
+                          Late
+                        </Badge>
+                      )}
                     </div>
                   </div>
-                )
-              })}
-            </div>
-          </CardContent>
-        </Card>
+                </CardHeader>
+                <CardContent>
+                  <div className="flex flex-col gap-4">
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <Clock className="w-4 h-4" />
+                      <span>Submitted: {formatDateTime(submission.submitted_at)}</span>
+                    </div>
+                    
+                    {submission.feedback && (
+                      <div className="p-3 bg-muted rounded-lg">
+                        <p className="text-sm font-medium mb-1">Feedback:</p>
+                        <p className="text-sm text-muted-foreground">{submission.feedback}</p>
+                      </div>
+                    )}
+                    
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => downloadFile(submission.file_path)}
+                      >
+                        <Download className="w-4 h-4 mr-2" />
+                        Download
+                      </Button>
+                      
+                      {!isGraded && (
+                        <Dialog
+                          open={gradingSubmission === submission.id}
+                          onOpenChange={(open) =>
+                            setGradingSubmission(open ? submission.id : null)
+                          }
+                        >
+                          <DialogTrigger asChild>
+                            <Button size="sm">
+                              <Star className="w-4 h-4 mr-2" />
+                              Grade
+                            </Button>
+                          </DialogTrigger>
+                          <DialogContent>
+                            <DialogHeader>
+                              <DialogTitle>Grade Submission</DialogTitle>
+                              <DialogDescription>
+                                {submission.student_name} - {assignment.title}
+                              </DialogDescription>
+                            </DialogHeader>
+                            <div className="flex flex-col gap-4 mt-4">
+                              <div className="flex flex-col gap-2">
+                                <Label>Score (out of {assignment.max_score}) <span className="text-destructive">*</span></Label>
+                                <Input
+                                  type="number"
+                                  min="0"
+                                  max={assignment.max_score}
+                                  placeholder={`0 - ${assignment.max_score}`}
+                                  value={score}
+                                  onChange={(e) => setScore(e.target.value)}
+                                />
+                              </div>
+                              <div className="flex flex-col gap-2">
+                                <Label>Feedback</Label>
+                                <Input
+                                  placeholder="Optional feedback for the student"
+                                  value={feedback}
+                                  onChange={(e) => setFeedback(e.target.value)}
+                                />
+                              </div>
+                              <Button
+                                onClick={() => handleGradeSubmission(submission.id)}
+                                disabled={!score || submitting}
+                              >
+                                {submitting ? 'Grading...' : 'Submit Grade'}
+                              </Button>
+                            </div>
+                          </DialogContent>
+                        </Dialog>
+                      )}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )
+          })}
+        </div>
       )}
     </div>
   )

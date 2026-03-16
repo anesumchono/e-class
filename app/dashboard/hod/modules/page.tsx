@@ -146,8 +146,39 @@ export default function ModulesPage() {
       setNewModuleDescription("")
       setIsDialogOpen(false)
       
-      // Refresh modules list
-      window.location.reload()
+      // Refresh modules list by refetching data
+      const fetchData = async () => {
+        try {
+          setLoading(true)
+          const [modulesRes, usersRes] = await Promise.all([
+            fetch('http://localhost/e-classroom/api/index.php?action=modules'),
+            fetch('http://localhost/e-classroom/api/index.php?action=users')
+          ])
+          
+          const modulesData = await modulesRes.json()
+          const usersData = await usersRes.json()
+          
+          const allModules = modulesData.data || []
+          const allUsers = usersData.data || []
+          
+          const facultyModules = allModules.filter((m: any) => 
+            m.faculty?.toLowerCase() === currentUser?.faculty?.toLowerCase()
+          )
+          
+          const facultyLecturers = allUsers.filter((u: any) => 
+            u.role === 'lecturer' && u.faculty?.toLowerCase() === currentUser?.faculty?.toLowerCase()
+          )
+          
+          setModules(facultyModules)
+          setLecturers(facultyLecturers)
+        } catch (err) {
+          console.error('Error refreshing data:', err)
+        } finally {
+          setLoading(false)
+        }
+      }
+      
+      await fetchData()
     } catch (err: any) {
       alert(err.message || 'Failed to create module')
     } finally {

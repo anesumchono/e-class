@@ -61,8 +61,12 @@ export default function LecturersPage() {
         
         const sameFacultyLecturers = currentUser?.faculty 
           ? allLecturers.filter((l: any) => {
-              console.log(`Comparing lecturer faculty "${l.faculty}" with HOD faculty "${currentUser.faculty}"`)
-              return l.faculty?.toLowerCase().trim() === currentUser.faculty?.toLowerCase().trim()
+              const facultyMatch = l.faculty?.toLowerCase().trim() === currentUser.faculty?.toLowerCase().trim()
+              // For Secondary faculty, also match by subject if HOD has a subject
+              if (currentUser.faculty?.toLowerCase() === 'secondary' && currentUser.subject) {
+                return facultyMatch && l.subject?.toLowerCase().trim() === currentUser.subject?.toLowerCase().trim()
+              }
+              return facultyMatch
             })
           : allLecturers
         
@@ -101,7 +105,7 @@ export default function LecturersPage() {
   const filteredLecturers = lecturers.filter(
     (l) =>
       l.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      l.ecNumber.toLowerCase().includes(searchQuery.toLowerCase())
+      (l.ecNumber || '').toLowerCase().includes(searchQuery.toLowerCase())
   )
 
   const getLecturerModules = (lecturerId: string) => {
@@ -199,6 +203,9 @@ export default function LecturersPage() {
                         </div>
                         {lecturer.faculty && (
                           <p className="text-xs text-blue-600 mt-1">Faculty: {lecturer.faculty}</p>
+                        )}
+                        {(lecturer as any).subject && (
+                          <p className="text-xs text-green-600 mt-1">Subject: {(lecturer as any).subject}</p>
                         )}
                       </div>
                     </div>

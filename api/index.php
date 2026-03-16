@@ -151,12 +151,20 @@ switch ($action) {
             handleGetAssignments($pdo);
         } elseif ($method === 'POST') {
             handleCreateAssignment($pdo, $input);
+        } elseif ($method === 'DELETE') {
+            handleDeleteAssignment($pdo, $_GET['id'] ?? null);
         }
         break;
     
     case 'submit-assignment':
         if ($method === 'POST') {
             handleSubmitAssignment($pdo, $input);
+        }
+        break;
+    
+    case 'grade-submission':
+        if ($method === 'POST') {
+            handleGradeSubmission($pdo, $input);
         }
         break;
     
@@ -209,6 +217,7 @@ function handleRegister($pdo, $input) {
         $dateOfBirth = $input['date_of_birth'] ?? null;
         $intake = $input['intake'] ?? null;
         $department = $input['department'] ?? null;
+        $subject = $input['subject'] ?? null;
 
         // Check for duplicate student_id
         if ($studentId) {
@@ -243,10 +252,26 @@ function handleRegister($pdo, $input) {
             }
         }
 
+        // Enforce one HOD per faculty+department (and per subject for Secondary)
+        if ($role === 'hod' && $faculty) {
+            if (strtolower($faculty) === 'secondary' && $subject) {
+                $stmt = $pdo->prepare("SELECT id FROM users WHERE role = 'hod' AND LOWER(faculty) = LOWER(?) AND LOWER(subject) = LOWER(?)");
+                $stmt->execute([$faculty, $subject]);
+            } else {
+                $stmt = $pdo->prepare("SELECT id FROM users WHERE role = 'hod' AND LOWER(faculty) = LOWER(?) AND LOWER(department) = LOWER(?)");
+                $stmt->execute([$faculty, $department]);
+            }
+            if ($stmt->fetch()) {
+                http_response_code(422);
+                echo json_encode(['message' => 'An HOD already exists for this faculty/department. Only one HOD is allowed per department.']);
+                return;
+            }
+        }
+
         // Insert user
         $stmt = $pdo->prepare("
-            INSERT INTO users (student_id, id_number, ec_number, faculty, name, email, password, role, department, date_of_birth, intake, is_registered, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NOW(), NOW())
+            INSERT INTO users (student_id, id_number, ec_number, faculty, name, email, password, role, department, subject, date_of_birth, intake, is_registered, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NOW(), NOW())
         ");
         
         $stmt->execute([
@@ -259,6 +284,7 @@ function handleRegister($pdo, $input) {
             $hashedPassword,
             $role,
             $department,
+            $subject,
             $dateOfBirth,
             $intake
         ]);
@@ -266,7 +292,7 @@ function handleRegister($pdo, $input) {
         $userId = $pdo->lastInsertId();
 
         // Get created user
-        $stmt = $pdo->prepare("SELECT id, student_id, id_number, ec_number, faculty, name, email, role, department FROM users WHERE id = ?");
+        $stmt = $pdo->prepare("SELECT id, student_id, id_number, ec_number, faculty, name, email, role, department, subject FROM users WHERE id = ?");
         $stmt->execute([$userId]);
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -374,6 +400,7 @@ function handleLogin($pdo, $input) {
             'email' => $user['email'],
             'role' => $user['role'],
             'department' => $user['department'],
+            'subject' => $user['subject'] ?? null,
         ];
 
         // Generate token
@@ -395,9 +422,23 @@ function handleLogin($pdo, $input) {
 // Get users handler
 function handleGetUsers($pdo) {
     try {
-        $stmt = $pdo->query("SELECT id, student_id, ec_number, faculty, name, email, role, department FROM users");
+        $stmt = $pdo->query("SELECT id, student_id, ec_number, faculty, name, email, role, department, subject FROM users");
         $users = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        echo json_encode(['data' => $users]);
+        // Map to camelCase for frontend
+        $mapped = array_map(function($u) {
+            return [
+                'id' => $u['id'],
+                'studentId' => $u['student_id'],
+                'ecNumber' => $u['ec_number'],
+                'faculty' => $u['faculty'],
+                'name' => $u['name'],
+                'email' => $u['email'],
+                'role' => $u['role'],
+                'department' => $u['department'],
+                'subject' => $u['subject'],
+            ];
+        }, $users);
+        echo json_encode(['data' => $mapped]);
     } catch (PDOException $e) {
         http_response_code(500);
         echo json_encode(['error' => $e->getMessage()]);
@@ -850,8 +891,10 @@ function handleSubmitAssignment($pdo, $input) {
             exit;
         }
 
-        // Check if submission is late
-        $isLate = new DateTime() > new DateTime($assignment['due_date']);
+        // Check if submission is late (compare current time with due date)
+        $currentTime = new DateTime();
+        $dueDate = new DateTime($assignment['due_date']);
+        $isLate = $currentTime > $dueDate;
 
         // Handle file upload - Multiple formats allowed for submissions
         $filePath = null;
@@ -1206,4 +1249,78 @@ function handleFileUpload() {
         'original_name' => $file['name'],
         'size' => $file['size']
     ]);
+}
+
+function handleDeleteAssignment($pdo, $assignmentId) {
+    try {
+        if (!$assignmentId) {
+            http_response_code(422);
+            echo json_encode(['message' => 'Assignment ID is required']);
+            return;
+        }
+
+        // First, get assignment details to delete associated file
+        $stmt = $pdo->prepare("SELECT file_path FROM assignments WHERE id = ?");
+        $stmt->execute([$assignmentId]);
+        $assignment = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$assignment) {
+            http_response_code(404);
+            echo json_encode(['message' => 'Assignment not found']);
+            return;
+        }
+
+        // Delete associated submissions first (cascade delete)
+        $stmt = $pdo->prepare("DELETE FROM assignment_submissions WHERE assignment_id = ?");
+        $stmt->execute([$assignmentId]);
+
+        // Delete the assignment
+        $stmt = $pdo->prepare("DELETE FROM assignments WHERE id = ?");
+        $stmt->execute([$assignmentId]);
+
+        // Delete associated file if it exists
+        if ($assignment['file_path']) {
+            $filePath = dirname(__DIR__) . '/uploads/' . $assignment['file_path'];
+            if (file_exists($filePath)) {
+                unlink($filePath);
+            }
+        }
+
+        echo json_encode(['message' => 'Assignment deleted successfully']);
+    } catch (PDOException $e) {
+        http_response_code(500);
+        echo json_encode(['error' => $e->getMessage()]);
+    }
+}
+function handleGradeSubmission($pdo, $input) {
+    try {
+        $submissionId = $input['submission_id'] ?? null;
+        $score = $input['score'] ?? null;
+        $feedback = $input['feedback'] ?? '';
+
+        if (!$submissionId || $score === null) {
+            http_response_code(422);
+            echo json_encode(['message' => 'Submission ID and score are required']);
+            return;
+        }
+
+        // Update the submission with score and feedback
+        $stmt = $pdo->prepare("
+            UPDATE assignment_submissions 
+            SET score = ?, feedback = ?, graded_at = CURRENT_TIMESTAMP 
+            WHERE id = ?
+        ");
+        $stmt->execute([$score, $feedback, $submissionId]);
+
+        if ($stmt->rowCount() === 0) {
+            http_response_code(404);
+            echo json_encode(['message' => 'Submission not found']);
+            return;
+        }
+
+        echo json_encode(['message' => 'Submission graded successfully']);
+    } catch (PDOException $e) {
+        http_response_code(500);
+        echo json_encode(['error' => $e->getMessage()]);
+    }
 }

@@ -10,6 +10,7 @@ export interface User {
   role: UserRole
   faculty?: string // For lecturers and HODs
   department?: string
+  subject?: string // For Secondary faculty staff
   avatar?: string
 }
 

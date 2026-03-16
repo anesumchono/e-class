@@ -23,7 +23,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Plus, Download, Users, Clock, FileText, AlertCircle } from "lucide-react"
+import { Plus, Download, Users, Clock, FileText, AlertCircle, Trash2 } from "lucide-react"
+import { useRouter } from "next/navigation"
 
 interface Assignment {
   id: string
@@ -46,6 +47,7 @@ interface Class {
 
 export default function LecturerAssignmentsPage() {
   const { user } = useAuth()
+  const router = useRouter()
   const [classes, setClasses] = useState<Class[]>([])
   const [assignments, setAssignments] = useState<Assignment[]>([])
   const [loading, setLoading] = useState(true)
@@ -60,6 +62,7 @@ export default function LecturerAssignmentsPage() {
   const [maxScore, setMaxScore] = useState("100")
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [deletingAssignment, setDeletingAssignment] = useState<string | null>(null)
 
   useEffect(() => {
     fetchData()
@@ -150,6 +153,34 @@ export default function LecturerAssignmentsPage() {
         return
       }
       setSelectedFile(file)
+    }
+  }
+
+  const handleDeleteAssignment = async (assignmentId: string) => {
+    if (!confirm('Are you sure you want to delete this assignment? This will also delete all submissions.')) {
+      return
+    }
+
+    try {
+      setDeletingAssignment(assignmentId)
+      
+      const response = await fetch(`http://localhost/e-classroom/api/index.php?action=assignments&id=${assignmentId}`, {
+        method: 'DELETE'
+      })
+
+      const data = await response.json()
+      
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to delete assignment')
+      }
+
+      // Refresh assignments
+      await fetchData()
+      
+    } catch (err: any) {
+      alert(err.message || 'Failed to delete assignment')
+    } finally {
+      setDeletingAssignment(null)
     }
   }
 
@@ -410,10 +441,20 @@ export default function LecturerAssignmentsPage() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => {/* Navigate to submissions */}}
+                        onClick={() => router.push(`/dashboard/lecturer/submissions?assignment_id=${assignment.id}`)}
                       >
                         <Users className="w-4 h-4 mr-2" />
                         View Submissions
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleDeleteAssignment(assignment.id)}
+                        disabled={deletingAssignment === assignment.id}
+                        className="text-red-600 hover:text-red-700"
+                      >
+                        <Trash2 className="w-4 h-4 mr-2" />
+                        {deletingAssignment === assignment.id ? 'Deleting...' : 'Delete'}
                       </Button>
                     </div>
                   </div>
